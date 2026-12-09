@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
+import { Reveal, CountUp, Frame, Walkthrough, Tilt } from '@/components/Motion';
 import { VizGap, VizPay, VizPlan, VizInvoice, VizEarn, VizActivity } from '@/components/Illustrations';
 
 const FEATS = [
@@ -14,11 +15,11 @@ const FEATS = [
   ['Activity', 'Every action reconciled', 'A signature alone is not a receipt. TALLY checks each action against mainnet.', VizActivity],
 ] as const;
 
-const FLOW = [
-  ['Amount', 'Type what you owe, in any currency. Assets are ranked by whether they can really cover it.', 'Ranked'],
-  ['Review', 'See the route, guaranteed minimum output and fees before anything is built.', 'Exact terms'],
-  ['Sign', 'You sign in your own wallet. TALLY never holds keys or funds.', 'You sign'],
-  ['Verify', 'Pending, confirmed, finalized: only when mainnet says so.', 'On-chain'],
+const WALK = [
+  { n: '1', title: 'Start with the amount', body: 'Type what you owe, in any currency. TALLY ranks every asset by whether it can really cover it, using live routes rather than just prices.', check: 'Ranked by what you can actually spend', src: '/shots/pay.webp', alt: 'TALLY Pay screen: an amount of 25 USDC with assets ranked by whether they can cover it', w: 1650, h: 840 },
+  { n: '2', title: 'Review the exact terms', body: 'See the route, the guaranteed minimum output and the fee before anything is built. The recipient receives exactly the amount, in USDC.', check: 'Exact amount, minimum output, fee: all shown', src: '/shots/review.webp', alt: 'TALLY review screen listing what you pay, what the recipient receives and the checks run before signing', w: 1650, h: 840 },
+  { n: '3', title: 'Sign in your own wallet', body: 'You approve in your wallet. TALLY validates the transaction against a program allowlist first, and never holds your keys or funds.', check: 'Validated before you sign · Non-custodial', src: '/shots/review.webp', alt: 'The sign-in-your-wallet button on the review screen, after checks have passed', w: 1650, h: 840 },
+  { n: '4', title: 'Verified on-chain', body: 'Status moves from pending to confirmed to finalized only when mainnet says so. A signature alone is never treated as a receipt.', check: 'Reconciled against mainnet', src: '/shots/activity.webp', alt: 'TALLY activity list showing payments with finalized, confirmed and pending status', w: 1650, h: 840 },
 ] as const;
 
 export default function Landing() {
@@ -27,36 +28,44 @@ export default function Landing() {
   const cta = s.authenticated ? <Link className="btn light" href="/home">Open my money</Link> : <button className="btn light" onClick={() => s.login('/home')} disabled={!s.ready}>Sign in</button>;
   return (<>
     <section className="hero">
+      <i className="orb a" aria-hidden /><i className="orb b" aria-hidden />
       <div>
-        <span className="eyebrow">Personal finance · Solana</span>
-        <h1>What your on-chain money is <mark>really</mark> worth.</h1>
-        <p className="lead">CoinGecko shows what your assets are worth in your own currency. Live Jupiter routes show what you can actually spend. Then plan, get paid, pay exactly and earn, all signed by you.</p>
-        <div className="row actions" style={{ marginTop: '1.5rem' }}>{cta}<a className="btn secondary" href="#explore">Explore an address</a></div>
-        <p className="mono-foot">Mainnet only · Non-custodial · Early-access cap 10,000 USDC per tx</p>
+        <span className="eyebrow in-up">Personal finance · Solana</span>
+        <h1 className="in-up" style={{ '--d': '80ms' } as React.CSSProperties}>What your on-chain money is <mark>really</mark> worth.</h1>
+        <p className="lead in-up" style={{ '--d': '200ms' } as React.CSSProperties}>CoinGecko shows what your assets are worth in your own currency. Live Jupiter routes show what you can actually spend. Then plan, get paid, pay exactly and earn, all signed by you.</p>
+        <div className="row actions in-up" style={{ marginTop: '1.5rem', '--d': '320ms' } as React.CSSProperties}>{cta}<a className="btn secondary" href="#explore">Explore an address</a></div>
+        <p className="mono-foot in-up" style={{ '--d': '440ms' } as React.CSSProperties}>Mainnet only · Non-custodial · Early-access cap 10,000 USDC per tx</p>
       </div>
-      <aside className="receipt" aria-label="Illustrative example, not live data">
+      <Tilt><div className="in-up" style={{ '--d': '260ms' } as React.CSSProperties}><aside className="receipt" aria-label="Illustrative example, not live data">
         <span className="stamp">Example</span>
         <div className="tag"><span>TALLY · Wallet summary</span><span>Not live data</span></div>
-        <div className="line"><span>Reference value</span><b>$1,240.00</b></div>
+        <div className="line"><span>Reference value</span><b><CountUp to={1240} prefix="$" /></b></div>
         <div className="bars"><i className="a" style={{ width: '100%' }} /><i className="b" style={{ width: '78%' }} /></div>
-        <div className="line"><span>Accessible today</span><b>$968.40</b></div>
-        <div className="gap"><span>Gap</span><b>−$271.60</b></div>
+        <div className="line"><span>Accessible today</span><b><CountUp to={968.4} prefix="$" /></b></div>
+        <div className="gap"><span>Gap</span><b>−<CountUp to={271.6} prefix="$" /></b></div>
         <div className="chips" style={{ marginTop: '1rem' }}><span className="chip">Thin liquidity · 1 asset</span><span className="chip">Concentrated holders</span></div>
-      </aside>
+      </aside></div></Tilt>
     </section>
-    <div className="rule" aria-hidden />
+    <div className="marquee" aria-hidden><div className="track">{[0, 1].map(k => <div key={k} style={{ display: 'flex' }}>{['CoinGecko market data', 'Jupiter swaps', 'Helius balances', 'Solana mainnet', 'You sign everything', 'Atomic swap + pay', 'Verified on-chain'].map(t => <span key={t + k}>{t}</span>)}</div>)}</div></div>
+
+    <section className="section" aria-labelledby="h-see">
+      <Reveal><span className="eyebrow">The product</span>
+      <h2 id="h-see">See the gap, not just the price.</h2>
+      <p className="sub">This is the real My Money screen, shown with a sample wallet. Reference value, accessible value and the reason for every gap.</p></Reveal>
+      <Reveal delay={120} className="showcase"><Frame src="/shots/money.webp" alt="TALLY My Money screen: reference value, accessible value and gap, with a table of holdings and their status" w={1650} h={960} priority /><span className="float-chip c1">CoinGecko reference</span><span className="float-chip c2">Live Jupiter quote</span></Reveal>
+    </section>
 
     <section className="section" aria-labelledby="h-features">
       <span className="eyebrow">What TALLY does</span>
       <h2 id="h-features">One ledger for money that lives on-chain.</h2>
       <p className="sub">Six tools, one honest number. Everything is read from public data and executed only when you sign. Figures below are examples.</p>
-      <div className="feat">{FEATS.map(([tag, t, d, Viz], i) => <div className="row3" key={tag}><span className="no">{String(i + 1).padStart(2, '0')} / {tag}</span><div><h3>{t}</h3><p>{d}</p></div><div className="viz"><Viz /></div></div>)}</div>
+      <div className="feat">{FEATS.map(([tag, t, d, Viz], i) => <Reveal className="row3" key={tag} delay={i * 40}><span className="no">{String(i + 1).padStart(2, '0')} / {tag}</span><div><h3>{t}</h3><p>{d}</p></div><div className="viz"><Viz /></div></Reveal>)}</div>
     </section>
 
     <section className="section" aria-labelledby="h-flow">
-      <span className="eyebrow">How paying works</span>
-      <h2 id="h-flow">Amount first. Nothing hidden.</h2>
-      <div className="flow">{FLOW.map(([t, d, st], i) => <div key={t}><span className="n">{i + 1}</span><h3>{t}</h3><p>{d}</p><span className="state">{st}</span></div>)}</div>
+      <Reveal><span className="eyebrow">How paying works</span>
+      <h2 id="h-flow">Amount first. Nothing hidden.</h2></Reveal>
+      <Walkthrough steps={WALK as any} />
     </section>
 
     <section className="section" aria-labelledby="h-cg">

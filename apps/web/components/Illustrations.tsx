@@ -1,7 +1,7 @@
 // Data-style example visuals. All figures are illustrative samples, labelled as such on the page.
 const row = { display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' } as const;
 const INK = '#0D1B3E', AMB = '#FFB020', BLU = '#1B3FA0', PALE = '#CBD6F4';
-const Bar = ({ w, c, hatch }: { w: number; c?: string; hatch?: boolean }) => (<div style={{ height: 14, border: `1.5px solid ${INK}`, borderRadius: 3, background: '#fff', overflow: 'hidden' }}><div style={{ width: `${w}%`, height: '100%', background: hatch ? `repeating-linear-gradient(135deg,${PALE} 0 4px,#fff 4px 8px)` : c || AMB }} /></div>);
+const Bar = ({ w, c, hatch }: { w: number; c?: string; hatch?: boolean }) => (<div style={{ height: 14, border: `1.5px solid ${INK}`, borderRadius: 3, background: '#fff', overflow: 'hidden' }}><div data-grow style={{ width: `${w}%`, height: '100%', background: hatch ? `repeating-linear-gradient(135deg,${PALE} 0 4px,#fff 4px 8px)` : c || AMB }} /></div>);
 const Tag = ({ t, ok }: { t: string; ok?: boolean }) => <span style={{ padding: '2px 7px', border: `1.5px solid ${INK}`, borderRadius: 4, background: ok ? '#D9F2E3' : '#FBDAD7', fontWeight: 700, fontSize: 11, letterSpacing: '.06em' }}>{t}</span>;
 
 export const VizGap = () => (<div style={{ display: 'grid', gap: 10 }} role="img" aria-label="Example: market value 1,240 dollars versus 968 accessible"><div style={row}><span>REFERENCE</span><b>$1,240</b></div><Bar w={100} hatch /><div style={row}><span>ACCESSIBLE</span><b>$968</b></div><Bar w={78} /><div style={{ ...row, borderTop: `1.5px dashed ${INK}`, paddingTop: 8 }}><span>GAP</span><b style={{ color: '#B3261E' }}>−$272</b></div></div>);

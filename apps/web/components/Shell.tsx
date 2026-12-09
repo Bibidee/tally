@@ -9,7 +9,7 @@ import Logo from './Logo';
 const NAV = [['/home', 'Home'], ['/money', 'My Money'], ['/pay', 'Pay'], ['/plan', 'Plan'], ['/get-paid', 'Get Paid'], ['/earn', 'Earn'], ['/activity', 'Activity']] as const;
 
 export default function Shell({ children }: { children: ReactNode }) {
-  const path = usePathname(); const s = useSession(); const landing = path === '/';
+  const path = usePathname(); const s = useSession(); const landing = path === '/' || path === '/demo';
   const cur = (h: string) => (path === h || path.startsWith(h + '/') ? 'page' : undefined);
   return (<>
     <header className="top">
