@@ -1,0 +1,73 @@
+'use client';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { api } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
+import { Banner, Spinner, errMsg, useLoad } from '@/components/ui';
+
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const MEANING: Record<string, string> = { pending: 'Awaiting payment', quoted: 'Awaiting payment', submitted: 'Submitted — verifying on mainnet', confirmed: 'Paid — confirmed on mainnet', finalized: 'Paid — finalized on mainnet', expired: 'Expired', cancelled: 'Cancelled', exception: 'Needs attention', failed: 'Did not execute' };
+
+export default function Checkout({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params); const s = useSession();
+  const inv = useLoad<any>(() => api(`/v1/pay/${id}`), [id]);
+  const wal = useLoad<any>(() => (s.authenticated && s.address ? api(`/v1/wallet/${s.address}?currency=${s.currency}`) : Promise.resolve(null)), [s.authenticated, s.address, s.currency]);
+  const [mint, setMint] = useState(USDC); const [quote, setQuote] = useState<any>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [tx, setTx] = useState<any>(null); const [qr, setQr] = useState(''); const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const i = inv.data;
+  useEffect(() => { if (typeof window !== 'undefined') QRCode.toDataURL(location.href, { margin: 1, width: 192 }).then(setQr).catch(() => undefined); }, [id]);
+  useEffect(() => () => { if (poll.current) clearInterval(poll.current); }, []);
+
+  const watch = useCallback((txId: string) => {
+    const tick = async () => { try { const t = await api(`/v1/transactions/${txId}`); setTx(t); if (['confirmed', 'finalized', 'failed', 'expired', 'exception'].includes(t.state)) { if (poll.current) clearInterval(poll.current); inv.reload(); } } catch { /* keep polling */ } };
+    tick(); if (poll.current) clearInterval(poll.current); poll.current = setInterval(tick, 3000);
+  }, [inv]);
+
+  async function getQuote() { setErr(null); setBusy(true); setQuote(null); try { setQuote(await api('/v1/quotes', { method: 'POST', body: { invoiceId: id, payer: s.address, inputMint: mint, slippageBps: 50 } })); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } }
+  async function confirm() {
+    if (!quote) return; setErr(null); setBusy(true);
+    try { const r = await s.signAndSubmit(quote.intentId, quote.unsignedTransaction); setQuote(null); watch(r.id); }
+    catch (e) { const m = errMsg(e); setErr(/reject|declin|cancel|denied/i.test(m) ? 'Signing was cancelled. Nothing was sent and you were not charged.' : m); }
+    finally { setBusy(false); }
+  }
+
+  if (inv.loading && !i) return <Spinner label="Loading payment request" />;
+  if (inv.err || !i) return <><h1>Payment request</h1><Banner kind="bad">{inv.err ?? 'Payment request not found.'}</Banner></>;
+  const settled = ['confirmed', 'finalized'].includes(i.state); const open = ['pending', 'quoted'].includes(i.state);
+  const need = i.usdcBase ?? i.terms?.indicativeUsdcBase;
+  const options: any[] = [{ mint: USDC, symbol: 'USDC', decimals: 6, balanceBase: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.balanceBase ?? '0' }, ...(wal.data?.holdings ?? []).filter((h: any) => h.mint !== USDC && h.status === 'quoted')];
+  const d = quote?.disclosure;
+  return (<>
+    <h1>{i.title}</h1>
+    <div className="card"><div className="row between"><div><div className="muted small">Recipient receives exactly</div><div className="big">{i.mode === 'usdc_fixed' ? baseToDisplay(i.usdcBase, 6, 6) : need ? '≈ ' + baseToDisplay(need, 6, 2) : '—'} USDC</div>
+      {i.mode === 'fiat_reference' && <p className="small muted">Requested as {fiat(i.fiatAmountMinor, i.fiatCurrency)} (reference). The exact USDC is fixed at quote time from CoinGecko’s live rate.</p>}</div>
+      <span className={`badge ${settled ? 'ok' : open ? 'warn' : 'bad'}`}>{MEANING[i.state] ?? i.state}</span></div>
+      {i.memo && <p>{i.memo}</p>}<dl className="kv small"><dt>To</dt><dd className="mono">{short(i.recipient)}</dd><dt>Network</dt><dd>Solana mainnet</dd><dt>Expires</dt><dd>{new Date(i.expiresAt).toLocaleString()}</dd></dl>
+      <p className="hint">{i.notice}</p></div>
+    {settled && i.receipt && <Banner kind="ok"><strong>Verified on mainnet.</strong> {i.receipt.commitment} at slot {i.receipt.slot}. <a href={i.receipt.explorer} target="_blank" rel="noreferrer">View on Solscan</a><div className="mono small">{i.receipt.signature}</div></Banner>}
+    {i.state === 'exception' && <Banner kind="bad">A transfer arrived that does not match this request. It has been flagged for the recipient to review; it is not treated as paid.</Banner>}
+    {open && (<>
+      {!s.authenticated ? <div className="card"><h2 style={{ marginTop: 0 }}>Pay this request</h2><p>Sign in to pay with USDC, SOL or another token in your wallet. You review everything before signing.</p><button className="btn" onClick={() => s.login(location.pathname)} disabled={!s.ready}>Sign in or connect wallet</button></div>
+        : !s.address ? <Spinner label="Preparing your wallet" /> : tx ? null : (
+        <div className="card"><h2 style={{ marginTop: 0 }}>Pay with</h2>{wal.loading && !wal.data && <Spinner label="Reading your balances" />}
+          <fieldset style={{ border: 0, padding: 0 }}><legend className="sr" style={{ position: 'absolute', left: -999 }}>Asset to pay with</legend>
+            {options.map(o => <label key={o.mint} style={{ display: 'flex', gap: '.6rem', alignItems: 'center', fontWeight: 500 }}><input type="radio" name="asset" style={{ width: 20, minHeight: 20 }} checked={mint === o.mint} onChange={() => { setMint(o.mint); setQuote(null); }} /> <span><strong>{o.symbol}</strong> · balance {baseToDisplay(o.balanceBase, o.decimals)}{o.quotedMicroUsd ? ` (≈ ${microUsdToDisplay(o.quotedMicroUsd)} accessible)` : ''}</span></label>)}</fieldset>
+          <div className="row actions" style={{ marginTop: '.8rem' }}><button className="btn" onClick={getQuote} disabled={busy}>{busy && !quote ? 'Preparing…' : 'Review payment'}</button></div>
+          {err && <Banner kind="bad">{err}</Banner>}</div>)}
+      {quote && d && (<div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Review before you sign</h2>
+        <dl className="kv"><dt>Recipient gets</dt><dd><strong>{baseToDisplay(quote.requiredUsdcBase, 6, 6)} USDC</strong> (exact)</dd>
+          <dt>You pay at most</dt><dd><strong>{d.inputMint === USDC ? baseToDisplay(d.maxInputBase, 6, 6) + ' USDC' : baseToDisplay(d.maxInputBase, options.find(o => o.mint === d.inputMint)?.decimals ?? 9, 6) + ' ' + (options.find(o => o.mint === d.inputMint)?.symbol ?? '')}</strong></dd>
+          <dt>Route</dt><dd>{d.route}</dd>{d.priceImpactPct && <><dt>Price impact</dt><dd>{(Number(d.priceImpactPct) * 100).toFixed(3)}%</dd></>}
+          <dt>Slippage protection</dt><dd>{d.slippageBps / 100}% — enforced on-chain</dd><dt>Network fee (est.)</dt><dd>{(d.networkFeeLamportsEst / 1e9).toFixed(6)} SOL</dd>
+          {d.ataRentLamportsEst > 0 && <><dt>Account rent (est.)</dt><dd>{(d.ataRentLamportsEst / 1e9).toFixed(6)} SOL</dd></>}
+          {BigInt(d.excessUsdcBase) > 0n && <><dt>Possible extra USDC to recipient</dt><dd>up to {baseToDisplay(d.excessUsdcBase, 6, 6)}</dd></>}</dl>
+        <Banner kind="info">{quote.notice} Quote valid until {new Date(quote.expiresAt).toLocaleTimeString()}.</Banner>
+        <div className="row actions"><button className="btn" onClick={confirm} disabled={busy}>{busy ? 'Waiting for your wallet…' : 'Sign and pay'}</button><button className="btn secondary" onClick={() => setQuote(null)} disabled={busy}>Cancel</button></div>
+        {err && <Banner kind="bad">{err}</Banner>}</div>)}</>)}
+    {tx && <div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Payment status</h2><p><span className={`badge ${['confirmed', 'finalized'].includes(tx.state) ? 'ok' : ['failed', 'expired', 'exception'].includes(tx.state) ? 'bad' : 'warn'}`}>{tx.state}</span> {tx.meaning}</p>
+      {tx.signature && <p className="small">Signature <span className="mono">{tx.signature}</span> · <a href={tx.explorer} target="_blank" rel="noreferrer">Solscan</a></p>}
+      {tx.state === 'submitted' && <p className="small muted">Do not pay again — this page updates automatically.</p>}{tx.reason && <Banner kind="bad">{tx.reason}</Banner>}</div>}
+    {open && qr && <details className="card"><summary>Share or scan this request</summary><div className="qr"><img src={qr} alt="QR code for this payment request link" width={192} height={192} /></div><p className="small muted">The QR encodes this page’s link, not a raw transfer.</p></details>}
+    <p className="cg">Conversion quotes by Jupiter; reference rates by CoinGecko.</p></>);
+}

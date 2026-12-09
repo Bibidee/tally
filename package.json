@@ -22,5 +22,8 @@
     "vitest": "3.2.4",
     "tsx": "4.20.3",
     "@types/node": "22.15.0"
+  },
+  "dependencies": {
+    "@solana/kit": "^8.6.0"
   }
 }

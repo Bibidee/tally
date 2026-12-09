@@ -1,0 +1,17 @@
+'use client';
+import { useSession } from '@/lib/session';
+import { baseToDisplay, ago } from '@/lib/format';
+import { Banner, SignInGate, Spinner, useLoad } from '@/components/ui';
+
+const TONE = (s: string) => (['confirmed', 'finalized'].includes(s) ? 'ok' : ['failed', 'exception', 'expired'].includes(s) ? 'bad' : 'warn');
+const KIND: Record<string, string> = { payment: 'Payment', earn_deposit: 'Earn deposit', earn_withdraw: 'Earn withdrawal' };
+function Inner() {
+  const s = useSession(); const { data, err, loading, reload } = useLoad<any>(() => s.call('/v1/activity'), [s.address]);
+  return (<><h1>Activity</h1><p className="muted">Every action is checked against mainnet. “Prepared” means nothing was sent; only verified transactions count as receipts.</p>
+    {loading && !data && <Spinner />}{err && <Banner kind="bad">{err}</Banner>}
+    {data?.items.length === 0 && <div className="card"><p className="muted">Nothing here yet.</p></div>}
+    {data?.items.length > 0 && <div className="card"><ul className="plain">{data.items.map((x: any) => <li key={x.id}><div className="row between"><div><strong>{KIND[x.kind] ?? x.kind}</strong>{x.invoice_title ? ` · ${x.invoice_title}` : ''}<div className="small muted">{ago(x.created_at)}{x.fee_lamports ? ` · fee ${(Number(x.fee_lamports) / 1e9).toFixed(6)} SOL` : ''}{x.recipient_delta_base ? ` · recipient +${baseToDisplay(x.recipient_delta_base, 6, 6)} USDC` : ''}</div></div>
+      <span className={`badge ${TONE(x.state)}`}>{x.label}</span></div>{x.exception_reason && <div className="small" style={{ color: 'var(--bad)' }}>{x.exception_reason}</div>}{x.explorer && <a className="small" href={x.explorer} target="_blank" rel="noreferrer">View on Solscan</a>}</li>)}</ul></div>}
+    <div className="row actions"><button className="btn secondary" onClick={reload}>Refresh</button></div></>);
+}
+export default function Activity() { return <SignInGate why="Activity shows your payments, requests and Earn actions."><Inner /></SignInGate>; }
