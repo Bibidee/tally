@@ -1,0 +1,20 @@
+{
+  "name": "tally",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -b packages/contracts packages/engine packages/adapters apps/api",
+    "dev:api": "npm -w @tally/api run dev",
+    "dev:web": "npm -w @tally/web run dev",
+    "validate:providers": "tsx scripts/validate-providers.ts"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "3.2.4",
+    "tsx": "4.20.3",
+    "@types/node": "22.15.0"
+  }
+}

@@ -1,0 +1,239 @@
+import {
+  AddressLookupTableAccount, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction, VersionedMessage,
+} from '@solana/web3.js';
+import { getAssociatedTokenAddressSync } from '@solana/spl-token';
+import { MAINNET } from '@tally/contracts';
+
+const P = MAINNET.programs;
+/** Programs whose presence is tolerated only when a wallet injects them (read-only assertions). */
+export const LIGHTHOUSE_PROGRAM = 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95';
+export const LEND_PROGRAMS = ['jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9'];
+
+export class TxRejected extends Error {
+  constructor(public code: string, detail: string) { super(`${code}: ${detail}`); }
+}
+const reject = (code: string, detail: string): never => { throw new TxRejected(code, detail); };
+
+export interface PaymentIntentSpec {
+  payer: string; recipient: string; reference?: string;
+  inputMint: string; maxInputBase: bigint;
+  requiredUsdcBase: bigint; minOutBase: bigint;
+  /** expected blockhash the server attached */
+  recentBlockhash?: string;
+  maxPriorityFeeLamports?: bigint;
+  /** conservative cap on lamports the tx may move out of payer for rent (ATA creations) */
+  maxRentLamports?: bigint;
+}
+export interface EarnIntentSpec {
+  owner: string; action: 'deposit' | 'withdraw'; asset: string; fToken: string; amountBase: bigint; maxPriorityFeeLamports?: bigint;
+}
+
+export interface DecodedIx { programId: string; keys: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: Uint8Array }
+export interface DecodedMessage { feePayer: string; blockhash: string; ixs: DecodedIx[]; requiredSigners: string[]; lookupTables: string[] }
+
+export function decode(msg: VersionedMessage, tables: AddressLookupTableAccount[]): DecodedMessage {
+  const needed = msg.addressTableLookups.map(l => l.accountKey.toBase58());
+  const have = new Set(tables.map(t => t.key.toBase58()));
+  for (const n of needed) if (!have.has(n)) reject('LOOKUP_TABLE_UNRESOLVED', `lookup table ${n} was not resolved from trusted state`);
+  const tm = TransactionMessage.decompile(msg, { addressLookupTableAccounts: tables });
+  const requiredSigners = msg.staticAccountKeys.slice(0, msg.header.numRequiredSignatures).map(k => k.toBase58());
+  return {
+    feePayer: tm.payerKey.toBase58(), blockhash: tm.recentBlockhash, requiredSigners, lookupTables: needed,
+    ixs: tm.instructions.map(i => ({ programId: i.programId.toBase58(), data: i.data, keys: i.keys.map(k => ({ pubkey: k.pubkey.toBase58(), isSigner: k.isSigner, isWritable: k.isWritable })) })),
+  };
+}
+
+const u32 = (d: Uint8Array, o = 0) => new DataView(d.buffer, d.byteOffset, d.byteLength).getUint32(o, true);
+const u64 = (d: Uint8Array, o = 0) => new DataView(d.buffer, d.byteOffset, d.byteLength).getBigUint64(o, true);
+const ata = (owner: string, mint: string) => getAssociatedTokenAddressSync(new PublicKey(mint), new PublicKey(owner), true).toBase58();
+
+export interface ValidationReport {
+  ok: true; instructionCount: number; programs: string[]; priorityFeeLamports: bigint;
+  swapIndex: number | null; transferIndex: number; ataCreations: number;
+}
+
+function checkComputeBudget(ix: DecodedIx, cap: bigint, state: { limit?: number; price?: bigint }) {
+  const d = ix.data; const tag = d[0];
+  if (tag === 2 && d.length === 5) { state.limit = u32(d, 1); if (state.limit > 1_400_000) reject('COMPUTE_LIMIT', 'compute unit limit above 1.4M'); }
+  else if (tag === 3 && d.length === 9) { state.price = u64(d, 1); }
+  else reject('COMPUTE_BUDGET_IX', `unsupported compute budget instruction ${tag}`);
+  const fee = ((state.price ?? 0n) * BigInt(state.limit ?? 200_000)) / 1_000_000n;
+  if (fee > cap) reject('PRIORITY_FEE_TOO_HIGH', `priority fee ${fee} lamports exceeds cap ${cap}`);
+}
+
+/**
+ * Structural validation of a payment transaction BEFORE the wallet prompt (and again on the signed bytes).
+ * Exactly one USDC transferChecked to the agreed recipient ATA, last in the message; only the payer signs;
+ * only reviewed programs; token-program ops restricted to wSOL wrap/cleanup and the single transfer.
+ */
+export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, opts: { allowWalletInjected?: boolean } = {}): ValidationReport {
+  const usdc = MAINNET.usdc.mint; const wsol = MAINNET.wsol.mint;
+  if (m.feePayer !== s.payer) reject('FEE_PAYER', 'fee payer is not the authenticated payer');
+  if (m.requiredSigners.length !== 1 || m.requiredSigners[0] !== s.payer) reject('SIGNERS', 'only the payer may sign');
+  if (s.recentBlockhash && m.blockhash !== s.recentBlockhash) reject('BLOCKHASH', 'blockhash differs from the server-issued value');
+  const cap = s.maxPriorityFeeLamports ?? 2_000_000n;
+  const payerUsdcAta = ata(s.payer, usdc); const payerInAta = ata(s.payer, s.inputMint); const payerWsolAta = ata(s.payer, wsol);
+  const recipientAta = ata(s.recipient, usdc);
+  const allowedAta = new Set([`${s.payer}:${usdc}`, `${s.payer}:${s.inputMint}`, `${s.payer}:${wsol}`, `${s.recipient}:${usdc}`]);
+  const programs = new Set<string>(); const cb: { limit?: number; price?: bigint } = {};
+  let transferIdx = -1, swapIdx: number | null = null, ataCreations = 0, swaps = 0, wrapLamports = 0n;
+  const lastIdx = m.ixs.length - 1;
+
+  m.ixs.forEach((ix, i) => {
+    programs.add(ix.programId);
+    switch (ix.programId) {
+      case P.computeBudget: checkComputeBudget(ix, cap, cb); break;
+      case P.system: {
+        const d = ix.data;
+        if (d.length !== 12 || u32(d) !== 2) reject('SYSTEM_IX', 'only system transfers into the payer wSOL account are allowed');
+        const from = ix.keys[0]?.pubkey, to = ix.keys[1]?.pubkey;
+        if (from !== s.payer || to !== payerWsolAta) reject('SYSTEM_TRANSFER', 'system transfer must go from payer to payer wSOL account');
+        if (s.inputMint !== wsol) reject('SYSTEM_TRANSFER', 'wrapping SOL is only allowed when SOL funds the payment');
+        wrapLamports += u64(d, 4);
+        break;
+      }
+      case P.associatedToken: {
+        const tag = ix.data.length === 0 ? 0 : ix.data[0]; if (tag !== 0 && tag !== 1) reject('ATA_IX', 'only create / create-idempotent ATA allowed');
+        const [funder, acct, owner, mint] = ix.keys.map(k => k.pubkey);
+        if (funder !== s.payer) reject('ATA_FUNDER', 'ATA must be funded by the payer');
+        if (!owner || !mint || !allowedAta.has(`${owner}:${mint}`)) reject('ATA_TARGET', 'ATA for an unreviewed owner/mint');
+        if (acct !== ata(owner!, mint!)) reject('ATA_ADDRESS', 'ATA address is not the canonical derived address');
+        ataCreations++; break;
+      }
+      case P.token: {
+        const tag = ix.data[0];
+        if (tag === 17) { // SyncNative
+          if (ix.keys[0]?.pubkey !== payerWsolAta) reject('SYNC_NATIVE', 'syncNative on an unreviewed account');
+        } else if (tag === 9) { // CloseAccount (wSOL cleanup only)
+          const [acct, dest, auth] = ix.keys.map(k => k.pubkey);
+          if (acct !== payerWsolAta || dest !== s.payer || auth !== s.payer) reject('CLOSE_ACCOUNT', 'close account only allowed for the payer wSOL account back to the payer');
+        } else if (tag === 12) { // TransferChecked
+          if (i !== lastIdx) reject('TRANSFER_ORDER', 'the settlement transfer must be the last instruction');
+          if (transferIdx !== -1) reject('TRANSFER_COUNT', 'more than one settlement transfer');
+          const [src, mint, dest, auth] = ix.keys.map(k => k.pubkey);
+          if (src !== payerUsdcAta || mint !== usdc || dest !== recipientAta || auth !== s.payer) reject('TRANSFER_ACCOUNTS', 'settlement transfer accounts do not match the agreed payer/mint/recipient');
+          if (ix.data.length !== 10 || u64(ix.data, 1) !== s.requiredUsdcBase || ix.data[9] !== MAINNET.usdc.decimals) reject('TRANSFER_AMOUNT', 'settlement amount/decimals differ from the agreed USDC amount');
+          const extra = ix.keys.slice(4);
+          if (extra.length > 1 || (extra[0] && (extra[0].isSigner || extra[0].isWritable || extra[0].pubkey !== s.reference))) reject('TRANSFER_REFERENCE', 'unexpected extra accounts on the settlement transfer');
+          transferIdx = i;
+        } else reject('TOKEN_IX', `token instruction ${tag} is not allowed in a payment`);
+        break;
+      }
+      case P.jupiterV6: {
+        swaps++; swapIdx = i;
+        if (s.inputMint === usdc) reject('UNEXPECTED_SWAP', 'direct USDC payments must not contain a swap');
+        for (const k of ix.keys) if (k.isSigner && k.pubkey !== s.payer) reject('SWAP_SIGNER', 'swap requires an unexpected signer');
+        break;
+      }
+      case LIGHTHOUSE_PROGRAM:
+        if (!opts.allowWalletInjected) reject('PROGRAM_NOT_ALLOWED', 'wallet-injected instruction not permitted before signing');
+        break;
+      default: reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
+    }
+  });
+  if (transferIdx === -1) reject('NO_TRANSFER', 'no settlement transfer found');
+  if (s.inputMint !== usdc) {
+    if (swaps !== 1) reject('SWAP_COUNT', `expected exactly one swap, found ${swaps}`);
+    if (swapIdx! > transferIdx) reject('ORDER', 'swap must precede the settlement transfer');
+    if (s.minOutBase < s.requiredUsdcBase) reject('MIN_OUT', 'enforced minimum output does not cover the exact USDC amount');
+  }
+  if (wrapLamports > s.maxInputBase) reject('WRAP_AMOUNT', 'wrapped SOL exceeds the disclosed maximum input');
+  if (ataCreations > 4) reject('ATA_COUNT', 'too many account creations');
+  const priority = ((cb.price ?? 0n) * BigInt(cb.limit ?? 200_000)) / 1_000_000n;
+  return { ok: true, instructionCount: m.ixs.length, programs: [...programs], priorityFeeLamports: priority, swapIdx, transferIndex: transferIdx, ataCreations } as unknown as ValidationReport;
+}
+
+/** Earn deposit/withdraw: only reviewed lending program + token plumbing for the owner. */
+export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: { allowWalletInjected?: boolean } = {}) {
+  if (m.feePayer !== s.owner) reject('FEE_PAYER', 'fee payer is not the authenticated owner');
+  if (m.requiredSigners.length !== 1 || m.requiredSigners[0] !== s.owner) reject('SIGNERS', 'only the owner may sign');
+  const cap = s.maxPriorityFeeLamports ?? 2_000_000n; const cb: { limit?: number; price?: bigint } = {};
+  const allowedAta = new Set([`${s.owner}:${s.asset}`, `${s.owner}:${s.fToken}`]);
+  let lend = 0;
+  for (const ix of m.ixs) {
+    if (ix.programId === P.computeBudget) checkComputeBudget(ix, cap, cb);
+    else if (ix.programId === P.associatedToken) {
+      const tag = ix.data.length === 0 ? 0 : ix.data[0]; if (tag !== 0 && tag !== 1) reject('ATA_IX', 'only ATA creation allowed');
+      const [funder, acct, owner, mint] = ix.keys.map(k => k.pubkey);
+      if (funder !== s.owner || !owner || !mint || !allowedAta.has(`${owner}:${mint}`) || acct !== ata(owner, mint)) reject('ATA_TARGET', 'unreviewed ATA creation');
+    } else if (LEND_PROGRAMS.includes(ix.programId)) {
+      lend++; for (const k of ix.keys) if (k.isSigner && k.pubkey !== s.owner) reject('LEND_SIGNER', 'lending instruction requires an unexpected signer');
+    } else if (ix.programId === P.token) {
+      // SDK may wrap with sync/close only for wSOL; USDC earn has none.
+      reject('TOKEN_IX', 'direct token instructions are not expected for USDC Earn');
+    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { /* tolerated */ }
+    else reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
+  }
+  if (lend < 1) reject('NO_LEND_IX', 'no lending instruction found');
+  return { ok: true as const, lendInstructions: lend };
+}
+
+/** Hash helpers: bind reviewed message to the signed one. */
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+export const messageBytes = (tx: VersionedTransaction): Uint8Array => tx.message.serialize();
+
+/** Core digest excluding wallet-injected Lighthouse assertions and compute-budget price tweaks. */
+export async function coreDigest(m: DecodedMessage): Promise<string> {
+  const core = m.ixs.filter(i => i.programId !== LIGHTHOUSE_PROGRAM && i.programId !== P.computeBudget)
+    .map(i => `${i.programId}|${i.keys.map(k => `${k.pubkey}${k.isSigner ? 's' : ''}${k.isWritable ? 'w' : ''}`).join(',')}|${Buffer.from(i.data).toString('hex')}`).join(';');
+  return sha256Hex(new TextEncoder().encode(`${m.feePayer};${core}`));
+}
+
+/**
+ * On submit: signed bytes must equal the reviewed message, OR differ only by wallet-injected assertions/priority
+ * settings, in which case the whole message is re-validated against the same intent.
+ */
+export async function checkSignedMatchesReview(opts: {
+  reviewedMessageB64: string; signedTxB64: string; tables: AddressLookupTableAccount[];
+  validate: (m: DecodedMessage) => void;
+}): Promise<{ exact: boolean; digest: string }> {
+  const reviewed = VersionedMessage.deserialize(Buffer.from(opts.reviewedMessageB64, 'base64'));
+  const signed = VersionedTransaction.deserialize(Buffer.from(opts.signedTxB64, 'base64'));
+  const rb = reviewed.serialize(); const sb = signed.message.serialize();
+  const rd = await sha256Hex(rb); const sd = await sha256Hex(sb);
+  if (rd === sd) return { exact: true, digest: sd };
+  const a = decode(reviewed, opts.tables); const b = decode(signed.message, opts.tables);
+  if ((await coreDigest(a)) !== (await coreDigest(b))) reject('MESSAGE_SUBSTITUTED', 'signed message differs from the reviewed message');
+  opts.validate(b);
+  return { exact: false, digest: sd };
+}
+
+export interface BalanceEffects {
+  payerSolDeltaLamports: bigint;
+  tokenDeltas: { owner: string; mint: string; delta: bigint }[]; // from pre/post token balances
+}
+
+/**
+ * Post-simulation / post-confirmation effects. Expected: recipient gains exactly the agreed USDC; payer loses at most
+ * maxInput of the input mint (and SOL for fees+rent); payer's USDC never ends below its starting balance minus zero
+ * (excess output stays with payer); no other payer token balance decreases.
+ */
+export function checkPaymentEffects(e: BalanceEffects, s: PaymentIntentSpec, feeLamports: bigint) {
+  const usdc = MAINNET.usdc.mint;
+  const rec = e.tokenDeltas.filter(d => d.owner === s.recipient && d.mint === usdc).reduce((a, d) => a + d.delta, 0n);
+  if (rec !== s.requiredUsdcBase) reject('RECIPIENT_DELTA', `recipient USDC delta ${rec} != required ${s.requiredUsdcBase}`);
+  for (const d of e.tokenDeltas) {
+    if (d.owner === s.recipient) { if (d.mint !== usdc && d.delta !== 0n) reject('RECIPIENT_OTHER', 'recipient received an unexpected token'); continue; }
+    if (d.owner !== s.payer) { if (d.delta !== 0n) { /* pool/escrow accounts of the DEX may change; payer-bound checks below */ } continue; }
+    if (d.mint === usdc && d.delta < 0n && s.inputMint !== usdc) reject('PAYER_USDC_DEBIT', 'pre-existing USDC must not mask insufficient converted output');
+    if (d.mint === s.inputMint && s.inputMint !== MAINNET.wsol.mint && -d.delta > s.maxInputBase) reject('INPUT_DEBIT', `payer input debit ${-d.delta} exceeds maximum ${s.maxInputBase}`);
+    if (d.mint !== s.inputMint && d.mint !== usdc && d.mint !== MAINNET.wsol.mint && d.delta < 0n) reject('PAYER_OTHER_DEBIT', `payer lost an unrelated token ${d.mint}`);
+  }
+  const rent = s.maxRentLamports ?? 6_000_000n;
+  const maxSolOut = feeLamports + rent + (s.inputMint === MAINNET.wsol.mint ? s.maxInputBase : 0n);
+  if (-e.payerSolDeltaLamports > maxSolOut) reject('SOL_DEBIT', `payer SOL debit ${-e.payerSolDeltaLamports} exceeds maximum ${maxSolOut}`);
+  if (s.inputMint === usdc) {
+    const payerUsdc = e.tokenDeltas.filter(d => d.owner === s.payer && d.mint === usdc).reduce((a, d) => a + d.delta, 0n);
+    if (payerUsdc !== -s.requiredUsdcBase) reject('DIRECT_DEBIT', 'direct payment must debit the payer by exactly the agreed amount');
+  }
+  return { ok: true as const, recipientDelta: rec };
+}
+
+export function buildInstruction(x: { programId: string; accounts?: { pubkey: string; isSigner?: boolean; isWritable?: boolean }[]; data?: string }): TransactionInstruction {
+  return new TransactionInstruction({ programId: new PublicKey(x.programId),
+    keys: (x.accounts ?? []).map(a => ({ pubkey: new PublicKey(a.pubkey), isSigner: !!a.isSigner, isWritable: !!a.isWritable })),
+    data: Buffer.from(x.data ?? '', 'base64') });
+}

@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.wrangler/
+dist/
+coverage/
+runtime/
+.env
+.env.*
+!.env.example
+.dev.vars
+*.log
+.vercel/
+.DS_Store
+**/*.keypair.json
+**/payer.json
