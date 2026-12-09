@@ -1,6 +1,6 @@
 'use client';
 import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
-import { Empty, Sources } from './ui';
+import { Empty, NextUp, Sources } from './ui';
 
 const FLAG: Record<string, string> = { no_reference_price: 'No CoinGecko price', no_route: 'No swap route found', thin_liquidity: 'Thin liquidity', wide_quote_gap: 'Wide gap vs. market price', concentrated_holders: 'Concentrated holders', high_volatility: 'Volatile this week', stale_price: 'Price is stale', low_volume: 'Low trading volume' };
 const STATUS: Record<string, [string, string]> = { quoted: ['ok', 'Convertible'], direct: ['ok', 'Already USDC'], unquoted: ['warn', 'Reference only'], unpriced: ['bad', 'Unpriced'], dust: ['', 'Dust'] };
@@ -52,6 +52,11 @@ export default function Portfolio({ v, cur }: { v: any; cur: string }) {
         </article>); })}
     </div>
     {v.restricted?.length > 0 && <p className="small muted">{v.restricted.length} token account(s) with Token-2022 transfer restrictions are excluded because TALLY cannot safely swap or transfer them.</p>}
+    <div className="why3"><h3>Why the numbers differ</h3>
+      <div className="w3"><span className="w3-k">Market value</span><b>{microUsdToDisplay(s.referenceTotalMicroUsd)}</b><small>What a normal wallet shows: balance times CoinGecko price. Nobody can be assumed to buy it all at that price.</small></div>
+      <div className="w3"><span className="w3-k">Each asset, quoted alone</span><b>{microUsdToDisplay(s.independentlyQuotedMicroUsd ?? s.accessibleMicroUsd)}</b><small>Live Jupiter quotes for selling each full balance into USDC separately. Pools can overlap, so they cannot all be realised together.</small></div>
+      <div className="w3 hot"><span className="w3-k">Safe to plan with</span><b>{microUsdToDisplay(s.accessibleMicroUsd)}</b><small>USDC, plus the largest single quoted asset, plus others only when small against their own pools. {s.completeness === 'partial' ? 'Some assets were not priced or quoted. They are left out, never counted as zero, so this is a floor.' : 'Every asset was priced and assessed.'}</small></div></div>
+    <NextUp title="Check a payment before you make it" body="See which asset can cover an amount, and what it really costs." href="/pay" cta="Open Pay" />
     <Sources items={v.provenance} />
     <p className="cg">Prices, liquidity and holder data by CoinGecko. Quotes by Jupiter. Balances by Helius. Wallet as of {new Date(v.asOf).toLocaleTimeString()}.</p>
   </>);

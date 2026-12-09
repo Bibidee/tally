@@ -44,3 +44,11 @@ export function Sources({ items, dark = false }: { items: { source: string; conf
 export function Empty({ icon = '✦', title, body, children }: { icon?: string; title: string; body: string; children?: ReactNode }) {
   return (<div className="empty"><div className="empty-art" aria-hidden><span>{icon}</span><i /><i /><i /></div><h3>{title}</h3><p>{body}</p>{children && <div className="row actions" style={{ justifyContent: 'center' }}>{children}</div>}</div>);
 }
+
+/** The next useful thing to do, shown at the bottom of a page instead of dead space. */
+export function NextUp({ kicker = 'Do next', title, body, href, cta, tone = 'ink' }: { kicker?: string; title: string; body?: string; href?: string; cta?: string; tone?: 'ink' | 'amber' | 'mint' | 'soon' }) {
+  const inner = (<><span className="nu-k">{kicker}</span><b>{title}</b>{body && <small>{body}</small>}{cta && <span className="nu-go">{cta} <i aria-hidden>→</i></span>}</>);
+  return href ? <a className={`nextup ${tone}`} href={href}>{inner}</a> : <div className={`nextup ${tone}`}>{inner}</div>;
+}
+/** One quiet line that replaces the full footer inside the app. */
+export const SlimNote = ({ children }: { children?: ReactNode }) => <p className="slimnote">{children ?? <>Values are estimates from market data and live quotes, not guarantees. TALLY never holds your funds or keys. Market data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">CoinGecko</a>.</>}</p>;

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, microUsdToDisplay, parseUnits } from '@/lib/format';
-import { Avatar, Banner, SignInGate, Spinner, useLoad } from '@/components/ui';
+import { Avatar, Banner, NextUp, SignInGate, Spinner, useLoad } from '@/components/ui';
 
 /** Amount-first: which of MY assets could fund this payment, honestly ranked by what Jupiter would actually deliver. */
 function Inner() {
@@ -36,6 +36,11 @@ function Inner() {
           <div className="a-vals"><div><span className="small muted">Accessible</span><b>{h.quotedMicroUsd === null ? 'n/a' : microUsdToDisplay(h.quotedMicroUsd)}</b></div><div><span className="small muted">Needed</span><b>{amt || '0'} USDC</b></div>
             <div className="a-meter"><div className="track"><i style={{ width: `${pct}%` }} className={pct >= 100 ? 'full' : pct >= 60 ? 'mid' : 'low'} /></div><span className="small muted">{q === null ? 'No live quote' : `Covers ${pct}% of the amount`}</span></div></div>
         </article>); })}</div></>}
+    <section className="safety" aria-label="What you sign"><h3>What you sign, every time</h3><ul>
+      <li><b>Exact USDC out</b><small>The recipient gets the amount asked for, enforced on-chain.</small></li>
+      <li><b>A capped cost</b><small>You see the most you can pay, the route and the fee first.</small></li>
+      <li><b>Your wallet decides</b><small>Nothing moves until you approve it in your own wallet.</small></li></ul></section>
+    <NextUp tone="mint" kicker="After you pay" title="Watch it settle" body="Every payment is checked against mainnet before it counts as paid." href="/activity" cta="Open Activity" />
     <div className="card"><h2 style={{ marginTop: 0 }}>Have a payment request?</h2><p className="muted small">Paste a TALLY payment link to review and pay it.</p>
       <form onSubmit={e => { e.preventDefault(); const m = link.trim().match(ID); if (m) r.push(`/pay/${m[1]}`); }}><label htmlFor="lnk">Payment link</label><input id="lnk" value={link} onChange={e => setLink(e.target.value)} placeholder="https://…/pay/…" /><div className="row actions" style={{ marginTop: '.6rem' }}><button className="btn" type="submit" disabled={!link.trim()}>Open request</button></div></form></div></>);
 }

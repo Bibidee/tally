@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, parseUnits } from '@/lib/format';
-import { Banner, Confidence, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Banner, Confidence, NextUp, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
 
 const pct = (bps: number | null) => (bps === null ? 'n/a' : (bps / 100).toFixed(2) + '%');
 
@@ -41,6 +41,8 @@ function Inner() {
     {intent && <div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Review {intent.action}</h2><dl className="kv"><dt>Amount</dt><dd><strong>{baseToDisplay(intent.amountBase, 6, 6)} USDC</strong></dd><dt>Program</dt><dd>Jupiter Lend (Earn)</dd><dt>Simulation</dt><dd>{intent.simulation.ok ? 'Passed' : 'Failed'}</dd></dl><Banner kind="info">{intent.notice} You pay the network fee.</Banner>
       <div className="row actions"><button className="btn" onClick={sign} disabled={busy}>{busy ? 'Waiting for your wallet…' : 'Sign and confirm'}</button><button className="btn secondary" onClick={() => setIntent(null)} disabled={busy}>Cancel</button></div></div>}
     {done && <div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Status</h2><p><span className={`badge ${['confirmed', 'finalized'].includes(done.state) ? 'ok' : ['failed', 'expired', 'exception'].includes(done.state) ? 'bad' : 'warn'}`}>{done.state}</span> {done.meaning}</p>{done.signature && <p className="small"><span className="mono">{done.signature}</span> · <a href={done.explorer} target="_blank" rel="noreferrer">Solscan</a></p>}</div>}
+    <div className="honest"><div><b>Variable</b><small>The rate moves with demand. A rate you saw yesterday is not a promise.</small></div><div><b>Not insured</b><small>This is on-chain lending, not a bank account. Principal can be at risk.</small></div><div><b>Yours to withdraw</b><small>You sign every deposit and withdrawal. Availability depends on pool liquidity.</small></div></div>
+    <NextUp tone="mint" kicker="Related" title="Keep a buffer for bills first" body="Earn is shown separately and never counts toward spendable money." href="/plan" cta="Check Plan" />
     <p className="cg">Rates are variable. Earn is not insured savings and TALLY does not guarantee yield.</p></>);
 }
 export default function Earn() { return <SignInGate why="Earn deposits and withdrawals are signed by your own wallet."><Inner /></SignInGate>; }

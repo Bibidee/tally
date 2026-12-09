@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useSession } from '@/lib/session';
 import { CURRENCIES, short } from '@/lib/format';
 import Logo from './Logo';
+import { SlimNote } from './ui';
 import MobileNav, { ICON } from './MobileNav';
 import { useEffect } from 'react';
 
@@ -31,6 +32,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     <main id="main" tabIndex={-1} className={landing ? 'wide' : undefined}>{children}</main>
     {!landing && <MobileNav />}
     {path === '/' && <div className="stickycta"><button className="btn light" onClick={() => s.authenticated ? (location.href = '/home') : s.login('/home')} disabled={!s.ready}>{s.authenticated ? 'Open my money' : 'Sign in'}</button><a className="btn secondary" href="#explore">Explore</a></div>}
+    {path === '/' ? (
     <footer className="site"><div className="f-card">
       <div className="f-cta"><div><b>Ready to see your real number?</b><span>Connect a wallet and get an honest valuation in seconds.</span></div><Link href="/money" className="btn">Open My Money</Link></div>
       <div className="f-top">
@@ -43,5 +45,6 @@ export default function Shell({ children }: { children: ReactNode }) {
       <div className="f-note"><b>Good to know.</b> Values are estimates from market data and live route quotes, not guarantees. Reference-currency amounts are denominations only, recipients receive USDC. Earn rates are variable and not insured. TALLY never holds your funds or keys. Not financial advice.</div>
       <div className="f-bar"><span>Market data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">CoinGecko</a></span><span className="f-marks" aria-hidden>||||</span><span>Early access · 10,000 USDC cap per transaction</span></div></div>
     </footer>
+    ) : <SlimNote />}
   </>);
 }

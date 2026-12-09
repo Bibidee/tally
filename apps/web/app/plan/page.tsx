@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useSession } from '@/lib/session';
 import { CURRENCIES, fiat, parseMinor } from '@/lib/format';
-import { Empty, Banner, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Empty, Banner, NextUp, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
 
 const TONE: Record<string, string> = { covered: 'ok', tight: 'warn', at_risk: 'bad', unknown: '', paid: '' };
 const LABEL: Record<string, string> = { covered: 'Covered', tight: 'Tight', at_risk: 'At risk', unknown: 'Unknown', paid: 'Paid' };
@@ -36,6 +36,10 @@ function Inner() {
         <div><label htmlFor="br">Repeats</label><select id="br" value={f.recurrence} onChange={e => setF({ ...f, recurrence: e.target.value })}>{['none', 'weekly', 'monthly', 'yearly'].map(n => <option key={n}>{n}</option>)}</select></div></div>
       {msg && <Banner kind="bad">{msg}</Banner>}<div className="row actions" style={{ marginTop: '.7rem' }}><button className="btn" type="submit">Add bill</button></div>
       <p className="hint">Plans are planning records. They never lock or restrict your funds.</p></form>
+    {p && p.bills.filter((b: any) => b.status !== 'paid').length > 0 && (<section className="next30" aria-label="Next 30 days"><h3>Next 30 days</h3>
+      <ol>{p.bills.filter((b: any) => b.status !== 'paid').sort((a: any, b: any) => a.dueDate.localeCompare(b.dueDate)).slice(0, 6).map((b: any) => (<li key={b.id} className={TONE[b.status] || ''}><span className="n30-d">{new Date(b.dueDate + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span><span className="n30-t">{b.title}</span><b>{fiat(b.amountMinor, data.currency)}</b>{BigInt(b.shortfallMinor) > 0n ? <em>{fiat(b.shortfallMinor, data.currency)} short</em> : <em className="ok">covered</em>}</li>))}</ol>
+      {data.plan.incompleteNote && <p className="small muted">{data.plan.incompleteNote}</p>}</section>)}
+    <NextUp kicker="Soon" tone="soon" title="Savings goals and gap alerts" body="Set a target, get warned before a bill is at risk. Not available yet." />
     <p className="cg">Currency conversion by CoinGecko.</p></>);
 }
 export default function Plan() { return <SignInGate why="Plan stores your bills privately and compares them to your accessible balance."><Inner /></SignInGate>; }

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { useSession } from '@/lib/session';
 import { CURRENCIES, baseToDisplay, fiat, parseMinor, parseUnits, short } from '@/lib/format';
-import { Empty, Banner, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Empty, Banner, NextUp, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
 
 const TONE: Record<string, string> = { confirmed: 'ok', finalized: 'ok', pending: 'warn', quoted: 'warn', submitted: 'warn', exception: 'bad', expired: '', cancelled: '' };
 function Share({ url }: { url: string }) { const [q, setQ] = useState(''); useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 176 }).then(setQ).catch(() => undefined); }, [url]);
@@ -37,6 +37,10 @@ function Inner() {
       <div className="row actions" style={{ marginTop: '.5rem' }}><button className="btn sm secondary" onClick={() => (open === i.id ? setOpen(null) : view(i.id))} aria-expanded={open === i.id}>{open === i.id ? 'Hide' : 'Details & QR'}</button>{['pending', 'quoted'].includes(i.state) && <button className="btn sm secondary" onClick={() => cancel(i.id)}>Cancel</button>}</div>
       {open === i.id && (!detail ? <Spinner label="Checking the chain" /> : <div style={{ marginTop: '.9rem' }}><Share url={`${location.origin}/pay/${i.id}`} />
         {detail.receipt && <Banner kind="ok">Verified: {detail.receipt.commitment}. <a href={`https://solscan.io/tx/${detail.receipt.signature}`} target="_blank" rel="noreferrer">Solscan</a></Banner>}
-        {detail.exceptions?.length > 0 && <Banner kind="bad"><strong>Mismatched transfers detected</strong>{detail.exceptions.map((x: any) => <div key={x.signature} className="small">{x.reason}, <span className="mono">{short(x.signature)}</span></div>)}</Banner>}</div>)}</article>)}</>);
+        {detail.exceptions?.length > 0 && <Banner kind="bad"><strong>Mismatched transfers detected</strong>{detail.exceptions.map((x: any) => <div key={x.signature} className="small">{x.reason}, <span className="mono">{short(x.signature)}</span></div>)}</Banner>}</div>)}</article>)}<section className="payerview" aria-label="How the payer sees it"><h3>How your payer sees it</h3>
+      <div className="pv"><div className="pv-card"><span className="small muted">You receive exactly</span><b>25.00 USDC</b><span className="pv-pill">Awaiting payment</span><div className="pv-row"><span>To</span><span className="mono">7VHU…c3Kp</span></div><div className="pv-row"><span>Network</span><span>Solana mainnet</span></div><div className="pv-btn">Review payment</div></div>
+        <ul><li>They pick USDC, SOL or another token they hold.</li><li>They see the exact cost and warnings before they sign.</li><li>You see Paid only after mainnet confirms it.</li></ul></div></section>
+    <NextUp tone="mint" kicker="Tip" title="Send the link, not a wallet address" body="The link carries the exact amount and a unique reference, so a payment can be matched to this request." />
+    </>);
 }
 export default function GetPaid() { return <SignInGate why="Requests are created for a wallet you’ve verified as yours."><Inner /></SignInGate>; }

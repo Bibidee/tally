@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { fiat, microUsdToDisplay, ago } from '@/lib/format';
-import { Banner, SignInGate, Sources, Spinner, useLoad } from '@/components/ui';
+import { Banner, NextUp, SignInGate, Sources, Spinner, useLoad } from '@/components/ui';
 
 function Inner() {
   const s = useSession(); const { data, err, loading, reload } = useLoad<any>(() => s.call(`/v1/home?currency=${s.currency}`), [s.currency, s.address]);
@@ -23,7 +23,12 @@ function Inner() {
         <Link href="/earn" className="tile-card"><span className="tc-k">Earn</span>{data.earnPositions.length === 0 ? <><b>No USDC deposited</b><small>See the current rate.</small></> : <b>Position active</b>}<small className="hint">Shown separately from spendable money.</small><span className="tc-go">Manage →</span></Link>
       </div>
       {data.notifications?.length > 0 && <div className="card"><h3 style={{ marginTop: 0 }}>Notifications</h3><ul className="plain">{data.notifications.map((n: any) => <li key={n.id}><strong>{n.title}</strong> <span className="muted small">{ago(n.created_at)}</span><div className="small">{n.body}</div></li>)}</ul></div>}
-      <div className="row actions"><button className="btn secondary" onClick={reload}>Refresh</button></div>
-      <p className="cg">Market data by CoinGecko.</p></>)}</>);
+      {(() => { const risk = data.plan.bills.find((b: any) => b.status === 'at_risk'); const tight = data.plan.bills.find((b: any) => b.status === 'tight');
+        if (risk) return <NextUp tone="amber" title={`${risk.title} is ${fiat(risk.shortfallMinor, s.currency)} short`} body="See what is covered, what is not, and what you could set aside." href="/plan" cta="Open Plan" />;
+        if (tight) return <NextUp tone="amber" title={`${tight.title} is covered, with little buffer`} body="A price move could tip it. Check the plan." href="/plan" cta="Open Plan" />;
+        if (data.plan.bills.length === 0) return <NextUp title="Add your first bill" body="Plan checks it against what you can really spend, not the market number." href="/plan" cta="Add a bill" />;
+        if (data.pendingIncome.length > 0) return <NextUp tone="mint" title={`${data.pendingIncome.length} request${data.pendingIncome.length > 1 ? 's' : ''} waiting to be paid`} body="Share the link or QR again, or check what has landed." href="/get-paid" cta="Open Get Paid" />;
+        return <NextUp tone="mint" title="Everything is covered" body="Idle USDC can earn a variable rate. Not insured, and always shown separately." href="/earn" cta="See Earn" />; })()}
+      <div className="row actions"><button className="btn secondary" onClick={reload}>Refresh</button></div></>)}</>);
 }
 export default function Home() { return <SignInGate why="Home combines your balances, bills, pending income and Earn position."><Inner /></SignInGate>; }
