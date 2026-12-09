@@ -21,6 +21,6 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 - [ ] Privy iframe, email OTP and in-browser signing are not automated (blocked in the test sandbox); only a manual sign-in was confirmed
 - [ ] First-time-recipient acknowledgement UI not visually verified in a real signed-in browser
 - [ ] Earn withdraw construction CPU not measured; heavy calls exceed the documented 10 ms free-plan CPU in measurements though no invocation failed
-- [ ] Production browser e2e against the live URL not run from the sandbox (host blocked); demo page confirmed served
+- [x] Production browser e2e run against the live URL: 50/50 pass (10 views x 5 widths); the expected 404 for an unknown invoice is ignored
 - [ ] Credentials pasted in chat must be rotated by the owner: create new keys at each provider, run `scripts/rotate-secrets.sh`, revoke old keys, delete the Cloudflare `tally-deploy` token, remove stale Privy origins
 - [ ] Concurrency tests rely on D1's atomic conditional UPDATE; the local shim serialises calls, so they do not prove true parallelism

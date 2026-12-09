@@ -7,7 +7,7 @@ const b = await chromium.launch(); let bad = 0; let n = 0;
 const paths = ['/', `/explore/${addr}`, '/pay/doesnotexist1', '/demo?v=home', '/demo?v=money', '/demo?v=pay', '/demo?v=review', '/demo?v=activity', '/demo?v=earn', '/demo?v=getpaid'];
 for (const w of [320, 390, 768, 1024, 1440]) {
   const ctx = await b.newContext({ viewport: { width: w, height: 800 }, deviceScaleFactor: 1 }); const p = await ctx.newPage(); const errs = [];
-  p.on('console', m => { if (m.type() === 'error' && !(/ERR_TUNNEL_CONNECTION_FAILED|Failed to fetch|Privy|privy|WalletConnect/i.test(m.text()) || (SANDBOX && /status of 403|ERR_CONNECTION_REFUSED/.test(m.text())))) errs.push(m.text().slice(0, 120)); }); // third-party hosts (Privy, WalletConnect) are blocked in restricted sandboxes
+  p.on('console', m => { if (m.type() === 'error' && !(/status of 404/.test(m.text()) && p.url().includes('/pay/doesnotexist') || /ERR_TUNNEL_CONNECTION_FAILED|Failed to fetch|Privy|privy|WalletConnect/i.test(m.text()) || (SANDBOX && /status of 403|ERR_CONNECTION_REFUSED/.test(m.text())))) errs.push(m.text().slice(0, 120)); }); // third-party hosts (Privy, WalletConnect) are blocked in restricted sandboxes
   p.on('pageerror', e => { if (!/Failed to fetch/.test(String(e))) errs.push(String(e).slice(0, 120)); });
   for (const path of paths) {
     errs.length = 0; await p.goto(base + path, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(path.startsWith('/explore') ? 6000 : 1500);
