@@ -1,7 +1,7 @@
-# TALLY — personal finance for on-chain money
+# TALLY, personal finance for on-chain money
 
 TALLY shows what your Solana assets are *really* worth in your own currency, lets you plan bills against money you can actually
-spend, get paid in USDC, pay exactly, and earn on idle USDC — with every transaction signed by you on Solana mainnet.
+spend, get paid in USDC, pay exactly, and earn on idle USDC, with every transaction signed by you on Solana mainnet.
 
 * **CoinGecko is the financial-intelligence layer.** Mint-keyed prices, FX (NGN and 10+ currencies), pool liquidity, 24h volume,
   top-holder concentration and 7-day range turn raw balances into a *reference value*, a quote-verified *accessible value*, and
@@ -9,7 +9,7 @@ spend, get paid in USDC, pay exactly, and earn on idle USDC — with every trans
   visibly degrades (non-USDC holdings become "unpriced", fiat/NGN totals and risk flags disappear, Plan coverage becomes "unknown");
   see `tests/live/api.live.ts`.
 * **Solana is the execution layer.** Atomic Jupiter swap + exact USDC transfer in one transaction (ExactIn solved so the *enforced*
-  minimum output covers the exact requirement — ExactOut is never assumed), Jupiter Lend (Earn) deposit/withdraw, reconciliation against
+  minimum output covers the exact requirement, ExactOut is never assumed), Jupiter Lend (Earn) deposit/withdraw, reconciliation against
   chain state (a signature alone is never a receipt).
 
 Stack: Next.js (Vercel) · Cloudflare Workers + D1 · Jupiter Swap V2 + Earn · Helius RPC · Privy (email embedded wallets + external Solana wallets).
@@ -38,8 +38,8 @@ In restricted sandboxes where `workerd` cannot reach the internet, run the same 
 | `npm test` | Offline: money math, valuation, planner, adversarial transaction validator, reconciliation, API, adapters | 109 |
 | `npm run test:live` | Live read-only: real CoinGecko/Helius/Jupiter; mainnet **simulation** of a payment (nothing broadcast) | 10 |
 | `npm run test:fork` | **Surfpool mainnet fork** execution with local keypairs through the real API (see evidence below) | 7 |
-| `npm run validate:providers` | Live provider/key validation → `evidence/provider-validation.json` | — |
-| `npm run test:e2e` | Playwright responsive/a11y smoke at 320/390/768/1024/1440 against a running web+API | — |
+| `npm run validate:providers` | Live provider/key validation → `evidence/provider-validation.json` |, |
+| `npm run test:e2e` | Playwright responsive/a11y smoke at 320/390/768/1024/1440 against a running web+API |, |
 
 ## What is and is not proven (read this)
 See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md). In short: swap-plus-settlement, Earn and rollback were executed on a **Surfpool fork of

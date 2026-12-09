@@ -117,7 +117,7 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
       if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='pending', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.invoice_id).run();
       throw new HttpError(422, 'RPC_REJECTED', `The network rejected the transaction before it landed (no fee charged): ${simulationHintText(e.message)}`);
     }
-    // unknown outcome (timeout/network): keep 'submitted' — it may have landed. Reconcile by signature; never auto-resend.
+    // unknown outcome (timeout/network): keep 'submitted', it may have landed. Reconcile by signature; never auto-resend.
   }
   return { id: att.id, signature, state: 'submitted', explorer: MAINNET.explorer(signature) };
 }
