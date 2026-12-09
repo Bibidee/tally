@@ -34,12 +34,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const call = useCallback(async <T,>(path: string, opts: { method?: string; body?: unknown } = {}) => api<T>(path, { ...opts, token: authenticated ? await token() : null }), [authenticated, token]);
 
   // After login: sync linked Solana wallets server-side (the server verifies the Privy token and reads linked wallets itself).
+  // A first sign-in creates the embedded wallet asynchronously, so the first sync can legitimately return no wallets.
+  // Re-sync whenever Privy reports a different set of linked wallets, and retry while none exist yet.
+  const walletKey = ((user?.linkedAccounts ?? []) as any[]).filter(a => a?.type === 'wallet').map(a => String(a.address)).sort().join(',') + '|' + wallets.map(w => w.address).sort().join(',');
+  const [tries, setTries] = useState(0); const syncing = useRef(false);
   useEffect(() => {
-    if (!ready || !authenticated || synced.current) return; synced.current = true;
+    if (!ready || !authenticated || syncing.current) return; syncing.current = true;
     (async () => { try { const r = await api<{ addresses: string[] }>('/v1/auth/privy', { method: 'POST', token: await token() });
       setAddresses(r.addresses); setAddr(p => (p && r.addresses.includes(p) ? p : r.addresses[0] ?? null));
-      const rt = sessionStorage.getItem('tally:return'); if (rt) { sessionStorage.removeItem('tally:return'); if (rt !== location.pathname + location.search) location.assign(rt); } } catch { synced.current = false; } })();
-  }, [ready, authenticated, token]);
+      if (!r.addresses.length) { setTimeout(() => setTries(t => (t < 12 ? t + 1 : t)), 1500); return; }
+      synced.current = true; const rt = sessionStorage.getItem('tally:return'); if (rt) { sessionStorage.removeItem('tally:return'); if (rt !== location.pathname + location.search) location.assign(rt); }
+    } catch { setTimeout(() => setTries(t => (t < 12 ? t + 1 : t)), 2000); } finally { syncing.current = false; } })();
+  }, [ready, authenticated, token, walletKey, tries]);
   useEffect(() => { if (!authenticated) { synced.current = false; setAddresses([]); } }, [authenticated]);
 
   const login = useCallback((returnTo?: string) => { if (returnTo) sessionStorage.setItem('tally:return', returnTo); privyLogin(); }, [privyLogin]);

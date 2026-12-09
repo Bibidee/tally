@@ -9,11 +9,17 @@ export const Spinner = ({ label = 'Loading' }: { label?: string }) => <span role
 export const Banner = ({ kind = 'info', children }: { kind?: 'info' | 'warn' | 'bad' | 'ok'; children: ReactNode }) => <div className={`banner ${kind}`} role={kind === 'bad' || kind === 'warn' ? 'alert' : 'status'}>{children}</div>;
 export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong. Nothing was sent.');
 
+function WalletWait() {
+  const [slow, setSlow] = useState(false); useEffect(() => { const t = setTimeout(() => setSlow(true), 20000); return () => clearTimeout(t); }, []);
+  if (!slow) return <Spinner label="Preparing your wallet" />;
+  return (<div className="card"><h2 style={{ marginTop: 0 }}>Your wallet is taking longer than usual</h2><p>Signing in worked, but we could not find a Solana wallet for your account yet. This is usually a short delay while the wallet is created. Nothing was sent and no funds are at risk.</p><button className="btn" onClick={() => location.reload()}>Try again</button></div>);
+}
+
 export function SignInGate({ children, why }: { children: ReactNode; why: string }) {
   const s = useSession();
   if (!s.ready) return <Spinner />;
   if (!s.authenticated) return (<div className="card"><h1>Sign in to continue</h1><p>{why}</p><p className="muted small">Email sign-in creates a Solana wallet only you control. Or connect Phantom, Solflare or another Solana wallet. You can also <a href="/">explore any public address</a> without signing in.</p><button className="btn" onClick={() => s.login(location.pathname + location.search)}>Sign in or connect wallet</button></div>);
-  if (!s.address) return <Spinner label="Preparing your wallet" />;
+  if (!s.address) return <WalletWait />;
   return <>{children}</>;
 }
 
