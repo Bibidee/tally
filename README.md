@@ -46,6 +46,9 @@ See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) and [`docs/EVIDENCE.md`](docs/E
 mainnet state**, not on mainnet. No real-funds mainnet transaction has been made by this build. Browser Privy login/signing and the
 production deployments are listed with their exact status in [`PROGRESS.md`](PROGRESS.md).
 
+## Status
+`main` holds the complete application. CI green (176 offline tests); 10 live and 7 fork tests pass. Web: https://the-tally-app.vercel.app. API: https://tally-api.tally-fin-9677b8c0.workers.dev. No real mainnet settlement yet; outstanding items are in [`PROGRESS.md`](PROGRESS.md).
+
 ## Docs
 [ARCHITECTURE](docs/ARCHITECTURE.md) · [EVIDENCE](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [SECURITY](docs/SECURITY.md) · [COINGECKO](docs/COINGECKO.md) · [TESTING](docs/TESTING.md) · [DEPLOYMENT](docs/DEPLOYMENT.md) · [LIMITATIONS](docs/LIMITATIONS.md)
 

@@ -1,12 +1,26 @@
 # Progress
 
-- [x] Monorepo, engine (integer money math), adapters, adversarial transaction validator, reconciliation (109 offline tests)
-- [x] Worker API + D1 schema (applied to remote D1 `tally`)
-- [x] Live provider validation; live mainnet payment **simulation**
-- [x] Next.js frontend: landing, explore, Home, My Money, Pay (amount-first), checkout, Plan, Get Paid, Earn, Activity, Account, responsive 320→1440, no overflow
-- [x] Surfpool mainnet-fork execution tests (7) incl. adversarial + rollback; 2 real bugs found and fixed
-- [x] Cloudflare Worker deployed: https://tally-api.tally-fin-9677b8c0.workers.dev (D1 `tally` migrated; secrets set; free-plan health/wallet calls 0.6s/1.4s; payment-prep CPU still unmeasured)
-- [x] Vercel deployment: https://the-tally-app.vercel.app (also https://tally-app-bibidees-projects.vercel.app)
-- [ ] Privy dashboard: add `https://the-tally-app.vercel.app` (and the second alias) under Allowed origins; then browser login + signing smoke test
-- [ ] First real mainnet transaction with a funded, eligible user after the security/eligibility gates (not claimed)
-- [ ] Rotate keys that were pasted in chat (Helius, Jupiter, CoinGecko, Privy secret)
+Final state of `main` (see git log for the exact commit). Evidence levels are defined in `docs/EVIDENCE.md`: A offline, B mainnet simulation, C Surfpool fork execution, D real mainnet settlement.
+
+## Done and verified
+- [x] Monorepo: engine (integer money math), adapters, adversarial transaction validator, reconciliation, Worker API + D1, Next.js app
+- [x] Atomic invoice reservation before broadcast (single conditional UPDATE, migration 0002); stale attempts rejected after cancel, expiry, settlement or another submission; concurrency tests
+- [x] Accessible value split into direct USDC, independently quoted proceeds, unassessed assets and actionable capacity; unavailable quotes never counted
+- [x] Stored bill allocations feed Plan (earmarks, no double counting)
+- [x] Financial assertions: token debits separated from SOL fees and rent; exact amounts; simulated post-state effects checked before signing; signed-transaction integrity
+- [x] Fraud and eligibility controls: invoice limits, first-time recipient and new-account warnings with acknowledgement, self-pay and no-SOL checks, error recovery UX
+- [x] Privy signer selection (embedded and external wallets) with JWT and signing-path tests; CI Privy app id fixed
+- [x] CI green on 807e3f9 (offline 176 tests, build, typecheck)
+- [x] Live provider tests (10) and Surfpool fork tests (7) pass; evidence in `evidence/`
+- [x] Production Worker CPU measured (`docs/CPU.md`, `evidence/prod-worker-cpu.json`); free plan kept
+- [x] Desktop and mobile responsive e2e (10 views x 5 widths) passing locally; CoinGecko intelligence surfaced as "Why the numbers differ" and per-asset evidence
+- [x] Merged to `main` by fast-forward; Vercel production deploy from `main` READY at https://the-tally-app.vercel.app; Worker redeployed (version 483479b8) https://tally-api.tally-fin-9677b8c0.workers.dev, `/v1/health` ok
+
+## Outstanding (not claimed)
+- [ ] No real mainnet settlement exists (evidence level D). Mainnet payments are simulated and fork-tested only
+- [ ] Privy iframe, email OTP and in-browser signing are not automated (blocked in the test sandbox); only a manual sign-in was confirmed
+- [ ] First-time-recipient acknowledgement UI not visually verified in a real signed-in browser
+- [ ] Earn withdraw construction CPU not measured; heavy calls exceed the documented 10 ms free-plan CPU in measurements though no invocation failed
+- [ ] Production browser e2e against the live URL not run from the sandbox (host blocked); demo page confirmed served
+- [ ] Credentials pasted in chat must be rotated by the owner: create new keys at each provider, run `scripts/rotate-secrets.sh`, revoke old keys, delete the Cloudflare `tally-deploy` token, remove stale Privy origins
+- [ ] Concurrency tests rely on D1's atomic conditional UPDATE; the local shim serialises calls, so they do not prove true parallelism
