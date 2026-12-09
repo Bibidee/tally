@@ -1,0 +1,189 @@
+import { VersionedTransaction, VersionedMessage, PublicKey } from '@solana/web3.js';
+import bs58 from 'bs58';
+import { MAINNET, MAX_PAYMENT_USDC_BASE, QUOTE_TTL_SECONDS } from '@tally/contracts';
+import { preparePayment, prepareEarn, RpcError } from '@tally/adapters';
+import {
+  decode, validatePaymentMessage, validateEarnMessage, checkSignedMatchesReview, reconcileSettlement, earnDeltaSummary, fiatMinorToMicroUsdUp,
+  TxRejected, sha256Hex as engineSha, type PaymentIntentSpec, type EarnIntentSpec,
+} from '@tally/engine';
+import { Env, HttpError, nowIso, addSeconds, randomId, services, assertFlow, audit } from './lib';
+import { verifyEd25519 } from './auth';
+
+interface InvoiceRow { id: string; user_id: string; title: string; recipient: string; mint: string; mode: string; usdc_base: string | null; fiat_amount_minor: string | null; fiat_currency: string | null; reference: string; state: string; settled_signature: string | null; expires_at: string; cancelled_at: string | null }
+
+/** Resolve the exact USDC requirement. Fiat-reference invoices are re-priced at quote time with a timestamped CoinGecko rate. */
+export async function resolveRequirement(env: Env, inv: InvoiceRow) {
+  if (inv.mode === 'usdc_fixed') return { usdcBase: BigInt(inv.usdc_base!), fx: null as null | { rate: string; updatedAt: string | null; currency: string } };
+  const { cg } = services(env); const fx = await cg.fiatPerUsd(inv.fiat_currency!);
+  if (!fx.data) throw new HttpError(503, 'FX_UNAVAILABLE', `CoinGecko reference rate for ${inv.fiat_currency!.toUpperCase()} is unavailable right now; try again shortly.`);
+  if (fx.data.updatedAt && Date.now() - Date.parse(fx.data.updatedAt) > 30 * 60_000) throw new HttpError(503, 'FX_STALE', 'The reference exchange rate is stale; a new quote cannot be priced safely.');
+  const micro = fiatMinorToMicroUsdUp(BigInt(inv.fiat_amount_minor!), fx.data.rate);
+  return { usdcBase: micro, fx: { rate: `${fx.data.rate.v}e-${fx.data.rate.s}`, updatedAt: fx.data.updatedAt, currency: inv.fiat_currency! } };
+}
+
+export async function createPaymentQuote(env: Env, a: { invoiceId: string; payer: string; inputMint: string; slippageBps: number }) {
+  assertFlow(env, 'pay');
+  const inv = await env.DB.prepare('SELECT * FROM invoices WHERE id=?').bind(a.invoiceId).first<InvoiceRow>();
+  if (!inv) throw new HttpError(404, 'NOT_FOUND', 'Payment request not found.');
+  if (inv.state === 'confirmed') throw new HttpError(409, 'ALREADY_PAID', 'This request is already settled; a second payment is blocked to prevent a duplicate.');
+  if (inv.state === 'cancelled') throw new HttpError(409, 'CANCELLED', 'This request was cancelled.');
+  if (inv.expires_at < nowIso() || inv.state === 'expired') throw new HttpError(409, 'EXPIRED', 'This request has expired; no new authorization is possible.');
+  const open = await env.DB.prepare("SELECT id FROM payment_attempts WHERE invoice_id=? AND state='submitted' LIMIT 1").bind(inv.id).first();
+  if (open) throw new HttpError(409, 'PAYMENT_IN_FLIGHT', 'A payment for this request was already submitted and is being verified; refresh status instead of paying again.');
+  const { usdcBase, fx } = await resolveRequirement(env, inv);
+  if (usdcBase <= 0n || usdcBase > MAX_PAYMENT_USDC_BASE) throw new HttpError(422, 'AMOUNT_CAP', 'Amount is outside the permitted range for a single payment (max 10,000 USDC).');
+  const { cg, jup, rpc } = services(env);
+  let price, decimals, balance = 0n;
+  if (a.inputMint !== MAINNET.usdc.mint) {
+    const [prices, bals, solBal] = await Promise.all([cg.tokenPrices([a.inputMint]), rpc.tokenBalances(a.payer), rpc.solBalance(a.payer)]);
+    const p = prices.data?.get(a.inputMint);
+    if (!p) throw new HttpError(422, 'NO_REFERENCE_PRICE', 'CoinGecko has no price for this asset, so a safe conversion amount cannot be sized.');
+    price = p.priceUsd;
+    if (a.inputMint === MAINNET.wsol.mint) { decimals = 9; balance = solBal > 5_000_000n ? solBal - 5_000_000n : 0n; }
+    else { const b = bals.balances.find(x => x.mint === a.inputMint); if (!b) throw new HttpError(422, 'NO_BALANCE', 'You do not hold this asset.'); decimals = b.decimals; balance = b.amount; }
+  }
+  let prep;
+  try { prep = await preparePayment({ rpc, jup, payer: a.payer, recipient: inv.recipient, reference: inv.reference, inputMint: a.inputMint, requiredUsdcBase: usdcBase, slippageBps: a.slippageBps, inputPriceUsd: price, inputDecimals: decimals, payerInputBalanceBase: balance }); }
+  catch (e) { if (e instanceof TxRejected) throw new HttpError(422, e.code, friendly(e)); throw e; }
+  if (!prep.simulation.ok) throw new HttpError(422, 'SIMULATION_FAILED', simulationHint(prep.simulation.err));
+
+  const quoteId = randomId(12); const attemptId = randomId(18); const created = nowIso(); const expires = addSeconds(Math.min(QUOTE_TTL_SECONDS * 2, 120));
+  const digest = await engineSha(Buffer.from(prep.messageB64, 'base64'));
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO quote_snapshots (id, invoice_id, kind, payer, input_mint, required_usdc_base, max_input_base, min_out_base, fx_rate, fx_updated_at, slippage_bps, route, disclosure_json, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(quoteId, inv.id, 'payment', a.payer, a.inputMint, usdcBase.toString(), prep.spec.maxInputBase.toString(), prep.spec.minOutBase.toString(), fx?.rate ?? null, fx?.updatedAt ?? null, a.slippageBps, prep.disclosure.route, JSON.stringify(prep.disclosure), created, expires),
+    env.DB.prepare('INSERT INTO payment_attempts (id, kind, invoice_id, quote_id, payer, spec_json, message_b64, message_digest, blockhash, last_valid_block_height, lookup_tables_json, state, created_at, expires_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(attemptId, 'payment', inv.id, quoteId, a.payer, JSON.stringify(prep.spec, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)), prep.messageB64, digest, prep.blockhash, prep.lastValidBlockHeight, '[]', 'simulated', created, expires, created),
+    env.DB.prepare("UPDATE invoices SET state='quoted', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(created, inv.id),
+  ]);
+  return { intentId: attemptId, unsignedTransaction: prep.unsignedTxB64, expiresAt: expires, requiredUsdcBase: usdcBase.toString(), fx, disclosure: prep.disclosure, simulation: prep.simulation,
+    notice: 'Simulation does not guarantee execution. Fees are paid by you; TALLY does not sponsor transactions. The amount is enforced on-chain: the transaction fails atomically if the minimum output is not met.' };
+}
+
+export async function createEarnIntent(env: Env, a: { action: 'deposit' | 'withdraw'; owner: string; amountBase: bigint; full?: boolean }) {
+  assertFlow(env, a.action === 'deposit' ? 'earn_deposit' : 'earn_withdraw');
+  const { rpc, connection } = services(env);
+  let prep; try { prep = await prepareEarn({ rpc, connection, owner: a.owner, action: a.action, amountBase: a.amountBase, full: a.full }); }
+  catch (e) { if (e instanceof TxRejected) throw new HttpError(422, e.code, friendly(e)); throw e; }
+  if (!prep.simulation.ok) throw new HttpError(422, 'SIMULATION_FAILED', simulationHint(prep.simulation.err));
+  const id = randomId(18); const created = nowIso(); const expires = addSeconds(120); const digest = await engineSha(Buffer.from(prep.messageB64, 'base64'));
+  await env.DB.prepare('INSERT INTO payment_attempts (id, kind, payer, spec_json, message_b64, message_digest, blockhash, last_valid_block_height, state, created_at, expires_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, a.action === 'deposit' ? 'earn_deposit' : 'earn_withdraw', a.owner, JSON.stringify(prep.spec, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)), prep.messageB64, digest, prep.blockhash, prep.lastValidBlockHeight, 'simulated', created, expires, created).run();
+  return { intentId: id, unsignedTransaction: prep.unsignedTxB64, expiresAt: expires, action: a.action, amountBase: prep.spec.amountBase.toString(), simulation: prep.simulation,
+    notice: 'Earn rates are variable and not guaranteed. Withdrawal availability depends on protocol liquidity. Not insured savings.' };
+}
+
+interface AttemptRow { id: string; kind: 'payment' | 'earn_deposit' | 'earn_withdraw'; invoice_id: string | null; payer: string; spec_json: string; message_b64: string; blockhash: string; last_valid_block_height: number; state: string; signature: string | null; expires_at: string }
+
+/** Accept a signed transaction. Validates the exact signed bytes against the reviewed intent before ANY broadcast. */
+export async function submitSigned(env: Env, a: { intentId: string; signedTransaction: string; principalAddresses: string[] }) {
+  const att = await env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(a.intentId).first<AttemptRow>();
+  if (!att) throw new HttpError(404, 'NOT_FOUND', 'Unknown intent.');
+  if (att.signature && att.state !== 'simulated') return { signature: att.signature, state: att.state, idempotent: true };
+  assertFlow(env, att.kind === 'payment' ? 'pay' : att.kind === 'earn_deposit' ? 'earn_deposit' : 'earn_withdraw');
+  if (att.state !== 'simulated') throw new HttpError(409, 'BAD_STATE', `Intent is ${att.state}.`);
+  if (att.expires_at < nowIso()) { await setState(env, att.id, 'expired'); throw new HttpError(410, 'INTENT_EXPIRED', 'Quote expired; request a new one. No transaction was submitted and no fee was charged.'); }
+  const { rpc } = services(env);
+  if ((await rpc.blockHeight()) > att.last_valid_block_height) { await setState(env, att.id, 'expired'); throw new HttpError(410, 'BLOCKHASH_EXPIRED', 'Blockhash expired before submission; request a new quote.'); }
+
+  let tx: VersionedTransaction; try { tx = VersionedTransaction.deserialize(Buffer.from(a.signedTransaction, 'base64')); } catch { throw new HttpError(400, 'BAD_TX', 'Could not decode the signed transaction.'); }
+  const reviewed = VersionedMessage.deserialize(Buffer.from(att.message_b64, 'base64'));
+  const tableKeys = reviewed.addressTableLookups.map(l => l.accountKey.toBase58());
+  const signedTables = tx.message.addressTableLookups.map(l => l.accountKey.toBase58());
+  const tables = await rpc.lookupTables([...new Set([...tableKeys, ...signedTables])]);
+  const spec = JSON.parse(att.spec_json);
+  const validate = att.kind === 'payment'
+    ? (m: ReturnType<typeof decode>) => { validatePaymentMessage(m, rehydratePay(spec), { allowWalletInjected: true }); }
+    : (m: ReturnType<typeof decode>) => { validateEarnMessage(m, rehydrateEarn(spec), { allowWalletInjected: true }); };
+  let digest: string;
+  try { digest = (await checkSignedMatchesReview({ reviewedMessageB64: att.message_b64, signedTxB64: a.signedTransaction, tables, validate })).digest; }
+  catch (e) { if (e instanceof TxRejected) { await audit(env, att.payer, 'submit.rejected', att.id, { code: e.code }); throw new HttpError(422, e.code, friendly(e)); } throw e; }
+  // payer must have signed these exact bytes (Ed25519), as the only required signer
+  const sigBytes = tx.signatures[0]; const payerKey = tx.message.staticAccountKeys[0]!.toBase58();
+  if (payerKey !== att.payer || !sigBytes || sigBytes.every(b => b === 0) || !(await verifyEd25519(payerKey, tx.message.serialize(), sigBytes))) throw new HttpError(422, 'BAD_SIGNATURE', 'The payer signature is missing or does not match the signed message.');
+  const signature = bs58.encode(sigBytes);
+
+  // atomic one-time transition: only one caller can move simulated -> submitted
+  const moved = await env.DB.prepare("UPDATE payment_attempts SET state='submitted', signature=?, signed_digest=?, submitted_at=?, updated_at=? WHERE id=? AND state='simulated'").bind(signature, digest, nowIso(), nowIso(), att.id).run();
+  if (!moved.meta.changes) { const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { signature: cur?.signature, state: cur?.state, idempotent: true }; }
+  if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='submitted', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(nowIso(), att.invoice_id).run();
+  try {
+    const sent = await rpc.sendSigned(a.signedTransaction);
+    if (sent !== signature) await audit(env, att.payer, 'submit.signature_mismatch', att.id);
+    await audit(env, att.payer, 'submit.broadcast', att.id, { signature, kind: att.kind });
+  } catch (e) {
+    if (e instanceof RpcError && e.rpcCode !== null) { // definitive RPC rejection (preflight): never landed, no fee
+      await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=?").bind(`rpc_rejected:${e.message.slice(0, 200)}`, nowIso(), att.id).run();
+      if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='pending', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.invoice_id).run();
+      throw new HttpError(422, 'RPC_REJECTED', `The network rejected the transaction before it landed (no fee charged): ${simulationHintText(e.message)}`);
+    }
+    // unknown outcome (timeout/network): keep 'submitted' — it may have landed. Reconcile by signature; never auto-resend.
+  }
+  return { signature, state: 'submitted', explorer: MAINNET.explorer(signature) };
+}
+
+const setState = (env: Env, id: string, state: string) => env.DB.prepare('UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN (\'simulated\',\'submitted\')').bind(state, nowIso(), id).run();
+
+function rehydratePay(s: any): PaymentIntentSpec {
+  return { payer: s.payer, recipient: s.recipient, reference: s.reference, inputMint: s.inputMint, maxInputBase: BigInt(s.maxInputBase), requiredUsdcBase: BigInt(s.requiredUsdcBase), minOutBase: BigInt(s.minOutBase), recentBlockhash: s.recentBlockhash };
+}
+function rehydrateEarn(s: any): EarnIntentSpec { return { owner: s.owner, action: s.action, asset: s.asset, fToken: s.fToken, amountBase: BigInt(s.amountBase) }; }
+
+/** Reconcile one submitted attempt from trusted RPC. Never marks settled from a signature, simulation or client claim. */
+export async function reconcileAttempt(env: Env, attemptId: string) {
+  const att = await env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(attemptId).first<AttemptRow>();
+  if (!att || att.state !== 'submitted' || !att.signature) return att;
+  const { rpc } = services(env); const st = await rpc.signatureStatus(att.signature);
+  if (!st) {
+    if ((await rpc.blockHeight()) > att.last_valid_block_height + 150) { // beyond blockhash validity + search margin: cannot land anymore
+      await env.DB.prepare("UPDATE payment_attempts SET state='expired', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.id).run();
+      if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='pending', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.invoice_id).run();
+    }
+    return { ...att };
+  }
+  const commitment = st.confirmationStatus === 'finalized' ? 'finalized' : 'confirmed';
+  if (st.confirmationStatus === 'processed') return att;
+  const tx = await rpc.fetchTx(att.signature, commitment); const spec = JSON.parse(att.spec_json);
+  if (att.kind === 'payment') {
+    const out = reconcileSettlement(tx, { recipient: spec.recipient, mint: MAINNET.usdc.mint, amountBase: BigInt(spec.requiredUsdcBase), payer: spec.payer });
+    if (out.state === 'pending') return att;
+    if (out.state === 'failed') {
+      await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(`onchain_error:${out.reason.slice(0, 200)}; fee_lamports:${out.feeLamports}`, nowIso(), att.id).run();
+      if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='pending', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.invoice_id).run();
+    } else if (out.state === 'exception') {
+      await env.DB.prepare("UPDATE payment_attempts SET state='exception', exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(out.reason, nowIso(), att.id).run();
+      if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='exception', updated_at=? WHERE id=? AND state NOT IN ('confirmed')").bind(nowIso(), att.invoice_id).run();
+    } else {
+      await env.DB.batch([
+        env.DB.prepare('UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN (\'submitted\',\'confirmed\')').bind(out.state, nowIso(), att.id),
+        env.DB.prepare('INSERT INTO transaction_receipts (signature, attempt_id, invoice_id, kind, commitment, slot, block_time, fee_lamports, recipient_delta_base, payer_sol_delta_lamports, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(signature) DO UPDATE SET commitment=excluded.commitment, verified_at=excluded.verified_at')
+          .bind(att.signature, att.id, att.invoice_id, 'payment', out.state, out.slot, out.blockTime, String(out.feeLamports), out.recipientDelta.toString(), out.payerSolDelta.toString(), nowIso()),
+        env.DB.prepare("UPDATE invoices SET state='confirmed', settled_signature=?, updated_at=? WHERE id=? AND settled_signature IS NULL").bind(att.signature, nowIso(), att.invoice_id),
+      ]);
+      const inv = await env.DB.prepare('SELECT user_id, title FROM invoices WHERE id=?').bind(att.invoice_id).first<{ user_id: string; title: string }>();
+      if (inv) await env.DB.prepare('INSERT OR IGNORE INTO notification_events (id, user_id, kind, title, body, created_at) VALUES (?,?,?,?,?,?)').bind(`pay-${att.signature.slice(0, 24)}`, inv.user_id, 'payment_confirmed', 'Payment confirmed', `"${inv.title}" was paid and verified on Solana mainnet.`, nowIso()).run();
+    }
+  } else {
+    if (!tx) return att;
+    if (tx.err) { await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(`onchain_error:${JSON.stringify(tx.err).slice(0, 200)}`, nowIso(), att.id).run(); return att; }
+    const d = earnDeltaSummary(tx, spec.owner, MAINNET.usdc.mint, spec.fToken);
+    const dep = att.kind === 'earn_deposit'; const ok = dep ? d.assetDelta < 0n && d.shareDelta > 0n : d.assetDelta > 0n && d.shareDelta < 0n;
+    if (!ok) { await env.DB.prepare("UPDATE payment_attempts SET state='exception', exception_reason='unexpected_balance_effects', updated_at=? WHERE id=?").bind(nowIso(), att.id).run(); return att; }
+    await env.DB.batch([
+      env.DB.prepare('UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN (\'submitted\',\'confirmed\')').bind(commitment, nowIso(), att.id),
+      env.DB.prepare('INSERT INTO transaction_receipts (signature, attempt_id, kind, commitment, slot, block_time, fee_lamports, asset_delta_base, share_delta_base, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(signature) DO UPDATE SET commitment=excluded.commitment, verified_at=excluded.verified_at')
+        .bind(att.signature, att.id, att.kind, commitment, tx.slot, tx.blockTime, String(tx.feeLamports), d.assetDelta.toString(), d.shareDelta.toString(), nowIso()),
+    ]);
+  }
+  return env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(att.id).first<AttemptRow>();
+}
+
+const friendly = (e: TxRejected) => `${e.code}: ${e.message.replace(/^[A-Z_]+: /, '')}`;
+const simulationHintText = (m: string) => (/insufficient|0x1\b|custom program error: 0x1/i.test(m) ? 'balance is too low to cover the amount and fees' : m.slice(0, 160));
+function simulationHint(err: unknown): string {
+  const s = JSON.stringify(err);
+  if (/InsufficientFundsForRent|"Custom":1\b/.test(s)) return 'Simulation failed: your balance is too low for the amount plus network fees and any account setup rent. You can still explore and plan without funds.';
+  if (/AccountNotFound/.test(s)) return 'Simulation failed: the paying account does not exist on-chain yet (it needs a small SOL balance for fees).';
+  return `Simulation failed (${s.slice(0, 120)}). Nothing was sent and no fee was charged.`;
+}
+export { PublicKey };

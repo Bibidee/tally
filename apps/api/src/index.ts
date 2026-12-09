@@ -1,0 +1,185 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { PublicKey } from '@solana/web3.js';
+import { BillInput, InvoiceInput, QuoteRequest, SubmitRequest, EarnIntentRequest, MAINNET, COINGECKO_ATTRIBUTION, SOL_FEE_RESERVE_LAMPORTS, base58 } from '@tally/contracts';
+import { analysePortfolio, readUsdcMarket, readPosition } from '@tally/adapters';
+import { planCoverage, fiatMinorToMicroUsdUp, microUsdToFiatMinor, TxRejected, type PlanBill } from '@tally/engine';
+import { Env, HttpError, allowedOrigins, assertFlow, audit, json, nowIso, addSeconds, randomId, randomReference, rateLimit, services } from './lib';
+import { authenticate, requireAuth, syncPrivyWallets, createChallenge, verifyChallenge, type Principal } from './auth';
+import { createPaymentQuote, createEarnIntent, submitSigned, reconcileAttempt } from './attempts';
+import { scanInvoiceReference, reconcileOpenWork } from './reconcile';
+
+const app = new Hono<{ Bindings: Env }>();
+
+// ---- security headers + exact-origin CORS (bearer tokens, no cookies) ----
+app.use('*', async (c, next) => {
+  const origin = c.req.header('origin');
+  if (c.req.method === 'OPTIONS') {
+    const ok = origin && allowedOrigins(c.env).includes(origin);
+    return new Response(null, { status: ok ? 204 : 403, headers: ok ? { 'access-control-allow-origin': origin!, 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,PUT,OPTIONS', 'access-control-allow-headers': 'authorization,content-type', 'access-control-max-age': '600', vary: 'origin' } : {} });
+  }
+  await next();
+  if (origin && allowedOrigins(c.env).includes(origin)) { c.res.headers.set('access-control-allow-origin', origin); c.res.headers.set('vary', 'origin'); }
+  c.res.headers.set('x-content-type-options', 'nosniff'); c.res.headers.set('cache-control', 'no-store'); c.res.headers.set('referrer-policy', 'no-referrer');
+});
+
+app.onError((err, c) => {
+  if (err instanceof HttpError) return c.json({ error: { code: err.code, message: err.message } }, err.status as 400);
+  if (err instanceof z.ZodError) return c.json({ error: { code: 'BAD_REQUEST', message: err.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ') } }, 400);
+  if (err instanceof TxRejected) return c.json({ error: { code: err.code, message: err.message } }, 422);
+  console.error('unhandled', err instanceof Error ? err.message.replace(/api-key=[^&\s]+/g, 'api-key=<redacted>') : 'unknown');
+  return c.json({ error: { code: 'INTERNAL', message: 'Something went wrong. No transaction was sent.' } }, 500);
+});
+
+const ip = (c: { req: { header: (n: string) => string | undefined } }) => c.req.header('cf-connecting-ip') ?? 'local';
+const limited = async (c: any, name: string, limit: number) => { if (!(await rateLimit(c.env, `${name}:${ip(c)}`, limit))) throw new HttpError(429, 'RATE_LIMITED', 'Too many requests; slow down briefly.'); };
+const parseAddr = (a: string) => { try { return new PublicKey(a).toBase58(); } catch { throw new HttpError(400, 'BAD_ADDRESS', 'Invalid Solana address.'); } };
+const currencyOf = (c: any) => { const v = (c.req.query('currency') ?? 'usd').toLowerCase(); if (!/^[a-z]{3,5}$/.test(v)) throw new HttpError(400, 'BAD_CURRENCY', 'Invalid currency.'); return v; };
+
+// ---- health & provenance ----
+app.get('/v1/health', async c => {
+  const { cg, rpc, jup } = services(c.env);
+  const [slot, usage] = await Promise.allSettled([rpc.health(), cg.keyUsage()]);
+  return c.json({ ok: true, network: MAINNET.network, time: nowIso(), helius: slot.status === 'fulfilled' ? { ok: true, slot: slot.value.slot } : { ok: false },
+    coingecko: usage.status === 'fulfilled' && usage.value.data ? { ok: true, remainingCalls: usage.value.data.remaining, monthlyCalls: usage.value.data.monthly } : { ok: false },
+    jupiterGate: jup.stats, coingeckoStats: cg.stats, attribution: COINGECKO_ATTRIBUTION,
+    flows: { pay: c.env.FLOW_PAY !== 'off' && c.env.EMERGENCY_STOP_PAY !== '1', earnDeposit: c.env.FLOW_EARN_DEPOSIT !== 'off' && c.env.EMERGENCY_STOP_EARN_DEPOSIT !== '1', earnWithdraw: c.env.FLOW_EARN_WITHDRAW !== 'off' && c.env.EMERGENCY_STOP_EARN_WITHDRAW !== '1' } });
+});
+
+// ---- market intelligence (attributed, quota-limited) ----
+app.get('/v1/market/fx', async c => { await limited(c, 'mkt', 120); const cur = currencyOf(c); const r = await services(c.env).cg.fiatPerUsd(cur);
+  return c.json({ currency: cur, fiatPerUsd: r.data ? { rate: `${r.data.rate.v}e-${r.data.rate.s}`, updatedAt: r.data.updatedAt } : null, provenance: r.provenance, attribution: COINGECKO_ATTRIBUTION }); });
+app.get('/v1/market/currencies', async c => { const r = await services(c.env).cg.supportedCurrencies(); return c.json({ currencies: r.data ?? ['usd'], provenance: r.provenance }); });
+app.get('/v1/market/token/:mint', async c => { await limited(c, 'mkt', 60); const mint = parseAddr(c.req.param('mint')); const { cg } = services(c.env);
+  const [ev, px] = await Promise.all([cg.tokenEvidence(mint), cg.tokenPrices([mint])]);
+  return c.json({ mint, evidence: ev.data, price: px.data?.get(mint) ? { usd: `${px.data.get(mint)!.priceUsd.v}e-${px.data.get(mint)!.priceUsd.s}`, updatedAt: px.data.get(mint)!.updatedAt, change24hPct: px.data.get(mint)!.change24hPct } : null,
+    provenance: [ev.provenance, px.provenance], attribution: COINGECKO_ATTRIBUTION }); });
+
+// ---- public address analysis (read-only exploration; never exposes private records) ----
+const walletCache = new Map<string, { at: number; v: unknown }>();
+async function walletView(env: Env, address: string, currency: string) {
+  const k = `${address}:${currency}`; const hit = walletCache.get(k); if (hit && Date.now() - hit.at < 20_000) return hit.v as Awaited<ReturnType<typeof analysePortfolio>>;
+  const s = services(env); const v = await analysePortfolio({ cg: s.cg, rpc: s.rpc, jup: s.jup }, address, currency);
+  walletCache.set(k, { at: Date.now(), v }); if (walletCache.size > 200) walletCache.delete(walletCache.keys().next().value!); return v;
+}
+app.get('/v1/wallet/:address', async c => { await limited(c, 'wallet', 20); const a = parseAddr(c.req.param('address')); const v = await walletView(c.env, a, currencyOf(c)); return c.json({ ...v, attribution: COINGECKO_ATTRIBUTION }); });
+
+// ---- auth ----
+app.post('/v1/auth/challenge', async c => { await limited(c, 'auth', 20); const b = z.object({ address: base58 }).parse(await c.req.json()); return c.json(await createChallenge(c.env, c.req.raw, b.address)); });
+app.post('/v1/auth/verify', async c => { await limited(c, 'auth', 20); const b = z.object({ nonce: z.string().min(8).max(64), address: base58, signature: z.string().min(64).max(200) }).parse(await c.req.json()); return c.json(await verifyChallenge(c.env, c.req.raw, b)); });
+app.post('/v1/auth/privy', async c => { await limited(c, 'auth', 30); const p = await requireAuth(c.env, c.req.raw); const addresses = await syncPrivyWallets(c.env, p); await audit(c.env, p.id, 'auth.privy_sync'); return c.json({ userId: p.id, addresses }); });
+app.get('/v1/me', async c => { const p = await requireAuth(c.env, c.req.raw); const pref = await c.env.DB.prepare('SELECT currency FROM preferences WHERE user_id=?').bind(p.id).first<{ currency: string }>(); return c.json({ userId: p.id, kind: p.kind, addresses: p.addresses, currency: pref?.currency ?? 'usd' }); });
+app.put('/v1/me/preferences', async c => { const p = await requireAuth(c.env, c.req.raw); const b = z.object({ currency: z.string().regex(/^[a-z]{3,5}$/) }).parse(await c.req.json());
+  await c.env.DB.prepare('INSERT INTO preferences (user_id, currency, updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET currency=excluded.currency, updated_at=excluded.updated_at').bind(p.id, b.currency, nowIso()).run(); return c.json({ currency: b.currency }); });
+app.delete('/v1/me', async c => { const p = await requireAuth(c.env, c.req.raw); await c.env.DB.prepare('DELETE FROM users WHERE id=?').bind(p.id).run(); await audit(c.env, null, 'account.deleted'); return c.json({ deleted: true }); });
+
+// ---- bills & plan (private) ----
+const billOut = (r: any) => ({ id: r.id, title: r.title, amountMinor: r.amount_minor, currency: r.currency, dueDate: r.due_date, priority: r.priority, recurrence: r.recurrence, payTo: r.pay_to, paidAt: r.paid_at, archivedAt: r.archived_at });
+app.get('/v1/bills', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM bills WHERE user_id=? AND archived_at IS NULL ORDER BY due_date, priority').bind(p.id).all(); return c.json({ bills: r.results.map(billOut) }); });
+app.post('/v1/bills', async c => { const p = await requireAuth(c.env, c.req.raw); const b = BillInput.parse(await c.req.json()); const id = randomId(12); const t = nowIso();
+  await c.env.DB.prepare('INSERT INTO bills (id, user_id, title, amount_minor, currency, due_date, priority, recurrence, pay_to, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id, p.id, b.title, b.amountMinor, b.currency, b.dueDate, b.priority, b.recurrence, b.payTo ?? null, t, t).run();
+  return c.json({ id }, 201); });
+app.patch('/v1/bills/:id', async c => { const p = await requireAuth(c.env, c.req.raw); const b = BillInput.partial().parse(await c.req.json()); const id = c.req.param('id');
+  const cur = await c.env.DB.prepare('SELECT * FROM bills WHERE id=? AND user_id=?').bind(id, p.id).first<any>(); if (!cur) throw new HttpError(404, 'NOT_FOUND', 'Bill not found.');
+  await c.env.DB.prepare('UPDATE bills SET title=?, amount_minor=?, currency=?, due_date=?, priority=?, recurrence=?, pay_to=?, updated_at=? WHERE id=? AND user_id=?')
+    .bind(b.title ?? cur.title, b.amountMinor ?? cur.amount_minor, b.currency ?? cur.currency, b.dueDate ?? cur.due_date, b.priority ?? cur.priority, b.recurrence ?? cur.recurrence, b.payTo ?? cur.pay_to, nowIso(), id, p.id).run(); return c.json({ ok: true }); });
+app.post('/v1/bills/:id/paid', async c => { const p = await requireAuth(c.env, c.req.raw); await c.env.DB.prepare('UPDATE bills SET paid_at=?, updated_at=? WHERE id=? AND user_id=?').bind(nowIso(), nowIso(), c.req.param('id'), p.id).run(); return c.json({ ok: true }); });
+app.delete('/v1/bills/:id', async c => { const p = await requireAuth(c.env, c.req.raw); await c.env.DB.prepare('UPDATE bills SET archived_at=?, updated_at=? WHERE id=? AND user_id=?').bind(nowIso(), nowIso(), c.req.param('id'), p.id).run(); return c.json({ ok: true }); });
+app.put('/v1/bills/:id/allocations', async c => { const p = await requireAuth(c.env, c.req.raw); const id = c.req.param('id');
+  const own = await c.env.DB.prepare('SELECT id FROM bills WHERE id=? AND user_id=?').bind(id, p.id).first(); if (!own) throw new HttpError(404, 'NOT_FOUND', 'Bill not found.');
+  const b = z.object({ items: z.array(z.object({ mint: base58, amountBase: z.string().regex(/^[0-9]{1,24}$/), note: z.string().max(80).optional() })).max(20) }).parse(await c.req.json());
+  await c.env.DB.batch([c.env.DB.prepare('DELETE FROM bill_allocations WHERE bill_id=?').bind(id), ...b.items.map(i => c.env.DB.prepare('INSERT INTO bill_allocations (bill_id, mint, amount_base, note, updated_at) VALUES (?,?,?,?,?)').bind(id, i.mint, i.amountBase, i.note ?? null, nowIso()))]);
+  return c.json({ ok: true, note: 'Allocations are non-binding planning records; they do not lock or restrict spending.' }); });
+app.get('/v1/bills/:id/allocations', async c => { const p = await requireAuth(c.env, c.req.raw); const own = await c.env.DB.prepare('SELECT id FROM bills WHERE id=? AND user_id=?').bind(c.req.param('id'), p.id).first(); if (!own) throw new HttpError(404, 'NOT_FOUND', 'Bill not found.');
+  const r = await c.env.DB.prepare('SELECT mint, amount_base, note FROM bill_allocations WHERE bill_id=?').bind(c.req.param('id')).all(); return c.json({ items: r.results }); });
+
+async function planFor(env: Env, p: Principal, currency: string) {
+  const s = services(env);
+  const rows = (await env.DB.prepare('SELECT * FROM bills WHERE user_id=? AND archived_at IS NULL').bind(p.id).all<any>()).results;
+  const views = await Promise.all(p.addresses.slice(0, 3).map(a => walletView(env, a, currency)));
+  const fx = await s.cg.fiatPerUsd(currency);
+  let accessible: bigint | null = null;
+  if (views.length && fx.data) accessible = views.reduce((a, v) => a + BigInt(v.summary.accessibleFiatMinor ?? '0'), 0n);
+  else if (views.length === 0) accessible = 0n;
+  const bills: PlanBill[] = []; const billFxFailures: string[] = [];
+  for (const r of rows) {
+    let minor = BigInt(r.amount_minor);
+    if (r.currency !== currency) {
+      const bfx = await s.cg.fiatPerUsd(r.currency);
+      if (!bfx.data || !fx.data) { billFxFailures.push(r.id); continue; }
+      minor = microUsdToFiatMinor(fiatMinorToMicroUsdUp(minor, bfx.data.rate), fx.data.rate);
+    }
+    bills.push({ id: r.id, title: r.title, amountMinor: minor, dueDate: r.due_date, priority: r.priority, paid: !!r.paid_at });
+  }
+  const plan = planCoverage(bills, billFxFailures.length ? null : accessible, currency.toUpperCase());
+  const pending = (await env.DB.prepare("SELECT id, title, mode, usdc_base, fiat_amount_minor, fiat_currency FROM invoices WHERE user_id=? AND state IN ('pending','quoted','submitted') AND expires_at > ?").bind(p.id, nowIso()).all<any>()).results;
+  const earn = await Promise.all(p.addresses.slice(0, 3).map(a => readPosition(s.connection, a).catch(() => null)));
+  const lastObs = await env.DB.prepare('SELECT observed_at FROM market_observations WHERE user_id=? ORDER BY id DESC LIMIT 1').bind(p.id).first<{ observed_at: string }>();
+  if (views[0] && (!lastObs || Date.parse(lastObs.observed_at) < Date.now() - 30 * 60_000)) {
+    await env.DB.prepare('INSERT INTO market_observations (user_id, address, currency, observed_at, reference_total_micro_usd, accessible_micro_usd, fiat_per_usd, summary_json) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(p.id, views[0].address, currency, nowIso(), views[0].summary.referenceTotalMicroUsd.toString(), views[0].summary.accessibleMicroUsd.toString(), views[0].fiatPerUsd?.rate ?? null, JSON.stringify({ unquoted: views[0].summary.unquotedReferenceMicroUsd.toString(), gap: views[0].summary.quoteGapMicroUsd.toString() })).run();
+  }
+  return { currency, plan: { ...plan, bills: plan.bills.map(b => ({ ...b, amountMinor: b.amountMinor.toString(), allocatedMinor: b.allocatedMinor.toString(), shortfallMinor: b.shortfallMinor.toString() })), availableAfterBillsMinor: plan.availableAfterBillsMinor.toString(), totalShortfallMinor: plan.totalShortfallMinor.toString() },
+    accessibleFiatMinor: accessible?.toString() ?? null, views, fx: fx.data ? { rate: `${fx.data.rate.v}e-${fx.data.rate.s}`, updatedAt: fx.data.updatedAt } : null,
+    pendingIncome: pending, earnPositions: earn.filter(Boolean), note: 'Pending invoices and Earn positions are shown separately and never increase spendable balance.', attribution: COINGECKO_ATTRIBUTION };
+}
+app.get('/v1/plan/coverage', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'plan', 30); return c.json(await planFor(c.env, p, currencyOf(c))); });
+app.get('/v1/home', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'plan', 30); const pl = await planFor(c.env, p, currencyOf(c)); const notes = await c.env.DB.prepare('SELECT id, kind, title, body, created_at, read_at FROM notification_events WHERE user_id=? ORDER BY created_at DESC LIMIT 10').bind(p.id).all(); return c.json({ ...pl, notifications: notes.results }); });
+app.get('/v1/notifications', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM notification_events WHERE user_id=? ORDER BY created_at DESC LIMIT 50').bind(p.id).all(); return c.json({ notifications: r.results }); });
+
+// ---- Get Paid: invoices ----
+const invoiceOut = (r: any) => ({ id: r.id, title: r.title, memo: r.memo, recipient: r.recipient, mint: r.mint, mode: r.mode, usdcBase: r.usdc_base, fiatAmountMinor: r.fiat_amount_minor, fiatCurrency: r.fiat_currency, reference: r.reference, state: r.state, settledSignature: r.settled_signature, expiresAt: r.expires_at, createdAt: r.created_at });
+app.post('/v1/invoices', async c => { const p = await requireAuth(c.env, c.req.raw); const b = InvoiceInput.parse(await c.req.json());
+  if (!p.addresses.includes(b.recipient)) throw new HttpError(403, 'RECIPIENT_NOT_VERIFIED', 'The recipient must be a wallet you have verified ownership of (sign in with it first).');
+  if (b.mode === 'usdc_fixed' && !b.usdcBase) throw new HttpError(400, 'BAD_REQUEST', 'usdcBase is required for fixed USDC requests.');
+  if (b.mode === 'fiat_reference' && (!b.fiatAmountMinor || !b.fiatCurrency)) throw new HttpError(400, 'BAD_REQUEST', 'fiatAmountMinor and fiatCurrency are required for reference-currency requests.');
+  if (b.usdcBase && (BigInt(b.usdcBase) <= 0n || BigInt(b.usdcBase) > 10_000_000_000n)) throw new HttpError(400, 'AMOUNT_CAP', 'Amount outside the permitted range.');
+  const id = randomId(24); const t = nowIso();
+  await c.env.DB.prepare('INSERT INTO invoices (id, user_id, title, memo, recipient, mint, mode, usdc_base, fiat_amount_minor, fiat_currency, reference, expires_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, p.id, b.title, b.memo ?? null, b.recipient, MAINNET.usdc.mint, b.mode, b.usdcBase ?? null, b.fiatAmountMinor ?? null, b.fiatCurrency ?? null, randomReference(), addSeconds(b.expiresInSeconds), t, t).run();
+  await audit(c.env, p.id, 'invoice.created', id); return c.json({ id, url: `${c.env.APP_URL}/pay/${id}` }, 201); });
+app.get('/v1/invoices', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM invoices WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(p.id).all(); return c.json({ invoices: r.results.map(invoiceOut) }); });
+app.get('/v1/invoices/:id', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM invoices WHERE id=? AND user_id=?').bind(c.req.param('id'), p.id).first<any>(); if (!r) throw new HttpError(404, 'NOT_FOUND', 'Not found.');
+  await scanInvoiceReference(c.env, r).catch(() => undefined);
+  const fresh = await c.env.DB.prepare('SELECT * FROM invoices WHERE id=?').bind(r.id).first<any>(); const ex = await c.env.DB.prepare('SELECT signature, reason, recipient_delta_base, observed_at FROM invoice_exceptions WHERE invoice_id=?').bind(r.id).all();
+  const rc = fresh.settled_signature ? await c.env.DB.prepare('SELECT * FROM transaction_receipts WHERE signature=?').bind(fresh.settled_signature).first() : null;
+  return c.json({ ...invoiceOut(fresh), exceptions: ex.results, receipt: rc }); });
+app.post('/v1/invoices/:id/cancel', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare("UPDATE invoices SET state='cancelled', cancelled_at=?, updated_at=? WHERE id=? AND user_id=? AND state IN ('pending','quoted')").bind(nowIso(), nowIso(), c.req.param('id'), p.id).run();
+  if (!r.meta.changes) throw new HttpError(409, 'CANNOT_CANCEL', 'Only unsettled requests can be cancelled; confirmed transfers are never erased.'); return c.json({ ok: true }); });
+// public checkout view: only what a payer needs; no private bills, emails or unrelated wallet data
+app.get('/v1/pay/:id', async c => { await limited(c, 'pay', 120); const r = await c.env.DB.prepare('SELECT * FROM invoices WHERE id=?').bind(c.req.param('id')).first<any>(); if (!r) throw new HttpError(404, 'NOT_FOUND', 'Payment request not found.');
+  let state = r.state; if (['pending', 'quoted'].includes(state) && r.expires_at < nowIso()) { state = 'expired'; await c.env.DB.prepare("UPDATE invoices SET state='expired', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(nowIso(), r.id).run(); }
+  const rc = r.settled_signature ? await c.env.DB.prepare('SELECT signature, commitment, slot, block_time, fee_lamports, recipient_delta_base FROM transaction_receipts WHERE signature=?').bind(r.settled_signature).first<any>() : null;
+  let terms: unknown = null;
+  if (r.mode === 'fiat_reference' && ['pending', 'quoted'].includes(state)) { const fx = await services(c.env).cg.fiatPerUsd(r.fiat_currency); terms = { indicativeUsdcBase: fx.data ? fiatMinorToMicroUsdUp(BigInt(r.fiat_amount_minor), fx.data.rate).toString() : null, fxUpdatedAt: fx.data?.updatedAt ?? null, note: 'Reference currency amount; the exact USDC amount is fixed in a short-lived quote at checkout. The recipient receives USDC, not fiat.' }; }
+  return c.json({ id: r.id, title: r.title, memo: r.memo, recipient: r.recipient, mint: r.mint, usdcMint: MAINNET.usdc.mint, mode: r.mode, usdcBase: r.usdc_base, fiatAmountMinor: r.fiat_amount_minor, fiatCurrency: r.fiat_currency, state, expiresAt: r.expires_at, reference: r.reference,
+    receipt: rc ? { signature: rc.signature, commitment: rc.commitment, slot: rc.slot, blockTime: rc.block_time, feeLamports: rc.fee_lamports, explorer: MAINNET.explorer(rc.signature), network: MAINNET.network } : null, terms, notice: 'NGN or any reference currency is a denomination only. The recipient receives USDC on Solana mainnet; no fiat payout is promised.' }); });
+
+// ---- quotes, simulate, submit, status ----
+app.post('/v1/quotes', async c => { await limited(c, 'quote', 20); const b = QuoteRequest.parse(await c.req.json()); return c.json(await createPaymentQuote(c.env, { invoiceId: b.invoiceId, payer: parseAddr(b.payer), inputMint: parseAddr(b.inputMint), slippageBps: b.slippageBps })); });
+app.post('/v1/simulate', async c => { await limited(c, 'quote', 20); const b = QuoteRequest.parse(await c.req.json()); const q = await createPaymentQuote(c.env, { invoiceId: b.invoiceId, payer: parseAddr(b.payer), inputMint: parseAddr(b.inputMint), slippageBps: b.slippageBps }); return c.json({ simulation: q.simulation, disclosure: q.disclosure, note: 'Simulation only: nothing was signed or sent.' }); });
+app.post('/v1/transactions/submit', async c => { await limited(c, 'submit', 20); const b = SubmitRequest.parse(await c.req.json()); return c.json(await submitSigned(c.env, { intentId: b.intentId, signedTransaction: b.signedTransaction, principalAddresses: [] })); });
+app.get('/v1/transactions/:id', async c => { await limited(c, 'tx', 120); const id = c.req.param('id');
+  let a: any = await c.env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(id).first(); if (!a) throw new HttpError(404, 'NOT_FOUND', 'Unknown transaction.'); if (a.state === 'submitted') a = (await reconcileAttempt(c.env, id)) ?? a;
+  const rc = a.signature ? await c.env.DB.prepare('SELECT * FROM transaction_receipts WHERE signature=?').bind(a.signature).first<any>() : null;
+  return c.json({ id: a.id, kind: a.kind, state: a.state, signature: a.signature, explorer: a.signature ? MAINNET.explorer(a.signature) : null, reason: a.exception_reason, expiresAt: a.expires_at,
+    receipt: rc ? { commitment: rc.commitment, slot: rc.slot, blockTime: rc.block_time, feeLamports: rc.fee_lamports, recipientDeltaBase: rc.recipient_delta_base, assetDeltaBase: rc.asset_delta_base, shareDeltaBase: rc.share_delta_base, network: MAINNET.network } : null,
+    meaning: { simulated: 'Prepared and simulated. No funds moved; this is not a receipt.', submitted: 'Submitted to the network; verifying. Refresh status instead of paying again.', confirmed: 'Verified on mainnet by RPC.', finalized: 'Verified and finalized on mainnet.', failed: 'Did not execute; the network may still have charged a fee.', expired: 'Expired before landing.', exception: 'Landed but did not match the agreed terms; investigate.' }[a.state as string] }); });
+app.get('/v1/activity', async c => { const p = await requireAuth(c.env, c.req.raw); if (!p.addresses.length) return c.json({ items: [] });
+  const ph = p.addresses.map(() => '?').join(',');
+  const r = await c.env.DB.prepare(`SELECT a.id, a.kind, a.state, a.signature, a.created_at, a.exception_reason, i.title AS invoice_title, rc.commitment, rc.fee_lamports, rc.recipient_delta_base, rc.asset_delta_base, rc.share_delta_base FROM payment_attempts a LEFT JOIN invoices i ON i.id=a.invoice_id LEFT JOIN transaction_receipts rc ON rc.signature=a.signature WHERE a.payer IN (${ph}) OR i.user_id=? ORDER BY a.created_at DESC LIMIT 100`).bind(...p.addresses, p.id).all<any>();
+  return c.json({ items: r.results.map(x => ({ ...x, explorer: x.signature ? MAINNET.explorer(x.signature) : null, label: x.state === 'confirmed' || x.state === 'finalized' ? 'Confirmed on mainnet' : x.state === 'simulated' ? 'Prepared (not sent)' : x.state })) }); });
+
+// ---- Earn ----
+app.get('/v1/earn/markets', async c => { await limited(c, 'earn', 60); const s = services(c.env); const m = await readUsdcMarket(s.connection, s.jup);
+  return c.json({ markets: [m], risk: ['Rates are variable and not guaranteed.', 'Withdrawal availability depends on protocol liquidity.', 'Smart-contract, borrower and stablecoin risks apply.', 'Not insured savings; no guaranteed yield.'], flows: { deposit: c.env.EMERGENCY_STOP_EARN_DEPOSIT !== '1', withdraw: c.env.EMERGENCY_STOP_EARN_WITHDRAW !== '1' } }); });
+app.get('/v1/earn/positions', async c => { await limited(c, 'earn', 60); const owner = parseAddr(c.req.query('owner') ?? ''); const pos = await readPosition(services(c.env).connection, owner); return c.json({ owner, position: pos, note: 'Shares are raw units, not fiat. Only confirmed on-chain positions are shown.' }); });
+app.post('/v1/earn/intents', async c => { await limited(c, 'quote', 20); const b = EarnIntentRequest.parse(await c.req.json()); return c.json(await createEarnIntent(c.env, { action: b.action, owner: parseAddr(b.owner), amountBase: BigInt(b.amountBase), full: b.full })); });
+
+app.notFound(c => c.json({ error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404));
+
+export default {
+  fetch: app.fetch,
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) { ctx.waitUntil(reconcileOpenWork(env)); },
+};
+export { app, authenticate };

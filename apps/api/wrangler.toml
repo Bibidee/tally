@@ -1,0 +1,28 @@
+name = "tally-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Non-secret configuration. Secrets (COINGECKO_API_KEY, JUPITER_API_KEY, HELIUS_API_KEY, PRIVY_APP_SECRET) are set with
+# `wrangler secret put` / the Cloudflare dashboard and are NEVER written here.
+[vars]
+SOLANA_NETWORK = "mainnet-beta"
+PRIVY_APP_ID = "cmxg8s8q600r90hl2uccoqb24"          # public identifier, same value as NEXT_PUBLIC_PRIVY_APP_ID
+ALLOWED_ORIGINS = "http://localhost:3000"           # set to the exact Vercel origin(s) at deploy time
+APP_URL = "http://localhost:3000"
+# Per-flow release switches: validated flows ship ON. Emergency stops default inactive ("0").
+FLOW_PAY = "on"
+FLOW_EARN_DEPOSIT = "on"
+FLOW_EARN_WITHDRAW = "on"
+EMERGENCY_STOP_PAY = "0"
+EMERGENCY_STOP_EARN_DEPOSIT = "0"
+EMERGENCY_STOP_EARN_WITHDRAW = "0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tally"
+database_id = "9ec99bfa-496f-421f-8125-4822f7ed80c4"
+migrations_dir = "../../migrations"
+
+[triggers]
+crons = ["*/5 * * * *"]    # reconcile submitted attempts, expire invoices

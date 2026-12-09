@@ -2,14 +2,20 @@
   "name": "tally",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
-  "engines": { "node": ">=22" },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -b packages/contracts packages/engine packages/adapters apps/api",
     "dev:api": "npm -w @tally/api run dev",
     "dev:web": "npm -w @tally/web run dev",
-    "validate:providers": "tsx scripts/validate-providers.ts"
+    "validate:providers": "tsx scripts/validate-providers.ts",
+    "test:live": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 vitest run --config vitest.live.config.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",

@@ -1,5 +1,5 @@
 import { MAINNET, SOL_FEE_RESERVE_LAMPORTS, type Provenance } from '@tally/contracts';
-import { valueHolding, summarize, valueMicroUsd, parseDecimal, microUsdToFiatMinor, type Holding, type PortfolioSummary, type Decimal } from '@tally/engine';
+import { valueHolding, summarize, valueMicroUsd, parseDecimal, microUsdToFiatMinor, type Holding, type Decimal } from '@tally/engine';
 import { CoinGeckoClient, type TokenEvidence } from './coingecko';
 import { MainnetRpc } from './helius';
 import { JupiterClient } from './jupiter';
@@ -7,7 +7,9 @@ import { JupiterClient } from './jupiter';
 export interface PortfolioDeps { cg: CoinGeckoClient; rpc: MainnetRpc; jup: JupiterClient; now?: () => Date }
 export interface PortfolioView {
   address: string; asOf: string; currency: string; fiatPerUsd: { rate: string; updatedAt: string | null } | null;
-  summary: Omit<PortfolioSummary, 'holdings'> & { referenceTotalFiatMinor: string | null; accessibleFiatMinor: string | null; quoteGapFiatMinor: string | null };
+  /** All amounts are decimal strings (JSON-safe, exact). Micro-USD = 1e-6 USD; fiat is in minor units (x100). */
+  summary: { referenceTotalMicroUsd: string; accessibleMicroUsd: string; quoteGapMicroUsd: string; unquotedReferenceMicroUsd: string; unpricedCount: number; feeReserveMicroUsd: string;
+    referenceTotalFiatMinor: string | null; accessibleFiatMinor: string | null; quoteGapFiatMinor: string | null };
   holdings: Array<ReturnType<typeof serialiseHolding>>;
   restricted: { mint: string; reason: string }[];
   solLamports: string; feeReserveOk: boolean;
@@ -72,7 +74,9 @@ export async function analysePortfolio(d: PortfolioDeps, address: string, curren
   const { holdings: _h, ...rest } = sum;
   return {
     address, asOf: now.toISOString(), currency, fiatPerUsd: fx.data ? { rate: fx.data.rate.v.toString() + 'e-' + fx.data.rate.s, updatedAt: fx.data.updatedAt } : null,
-    summary: { ...rest, referenceTotalFiatMinor: toFiat(sum.referenceTotalMicroUsd), accessibleFiatMinor: toFiat(sum.accessibleMicroUsd), quoteGapFiatMinor: toFiat(sum.quoteGapMicroUsd) },
+    summary: { referenceTotalMicroUsd: rest.referenceTotalMicroUsd.toString(), accessibleMicroUsd: rest.accessibleMicroUsd.toString(), quoteGapMicroUsd: rest.quoteGapMicroUsd.toString(),
+      unquotedReferenceMicroUsd: rest.unquotedReferenceMicroUsd.toString(), unpricedCount: rest.unpricedCount, feeReserveMicroUsd: rest.feeReserveMicroUsd.toString(),
+      referenceTotalFiatMinor: toFiat(sum.referenceTotalMicroUsd), accessibleFiatMinor: toFiat(sum.accessibleMicroUsd), quoteGapFiatMinor: toFiat(sum.quoteGapMicroUsd) },
     holdings: valued.map(v => serialiseHolding(v, evidence.get(v.mint))), restricted, solLamports: sol.toString(), feeReserveOk: sol >= SOL_FEE_RESERVE_LAMPORTS, provenance: prov,
     naiveSpotMicroUsd: sum.referenceTotalMicroUsd.toString(),
   };
