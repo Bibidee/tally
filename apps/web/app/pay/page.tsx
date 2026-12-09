@@ -15,22 +15,22 @@ function Inner() {
   const rows = (data?.holdings ?? []).map((h: any) => {
     const q = h.quotedMicroUsd === null ? null : BigInt(h.quotedMicroUsd); const ref = h.referenceMicroUsd === null ? null : BigInt(h.referenceMicroUsd);
     let cls: [string, string];
-    if (!need) cls = ['', '—']; else if (h.symbol === 'USDC' || h.status === 'direct') cls = BigInt(h.balanceBase) >= need ? ['ok', 'Pay directly'] : ['bad', 'Not enough'];
-    else if (q === null) cls = ref !== null && ref >= needMicro ? ['warn', 'Reference only — no live quote'] : ['bad', 'Not enough'];
+    if (!need) cls = ['', 'n/a']; else if (h.symbol === 'USDC' || h.status === 'direct') cls = BigInt(h.balanceBase) >= need ? ['ok', 'Pay directly'] : ['bad', 'Not enough'];
+    else if (q === null) cls = ref !== null && ref >= needMicro ? ['warn', 'Reference only, no live quote'] : ['bad', 'Not enough'];
     else cls = q >= needMicro ? ['ok', 'Can fund (indicative)'] : ['bad', 'Not enough after slippage'];
     return { h, cls };
   }).filter((x: any) => need === null || x.cls[0] !== 'bad' || true);
   const fundable = rows.filter((x: any) => x.cls[0] === 'ok').length;
   const ID = /([A-Za-z0-9_-]{8,64})\/?$/;
-  return (<><h1>Can I afford it?</h1><p className="muted">Start with the amount. TALLY shows which of your assets can actually cover it, using live conversion quotes — not just market prices.</p>
+  return (<><h1>Can I afford it?</h1><p className="muted">Start with the amount. TALLY shows which of your assets can actually cover it, using live conversion quotes, not just market prices.</p>
     <div className="card"><label htmlFor="amt">Amount to pay (USDC)</label><input id="amt" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} placeholder="25.00" aria-describedby="amt-h" />
-      <div id="amt-h" className="hint">Recipients receive exactly this much USDC. Indicative only — the exact route and cost are quoted and simulated at checkout.</div>
+      <div id="amt-h" className="hint">Recipients receive exactly this much USDC. Indicative only, the exact route and cost are quoted and simulated at checkout.</div>
       {amt && need === null && <div className="hint" role="alert" style={{ color: 'var(--bad)' }}>Enter a number with up to 6 decimals.</div>}</div>
     {loading && !data && <Spinner label="Checking your assets" />}{err && <Banner kind="bad">{err}</Banner>}
     {data && need !== null && need > 0n && <>
       <Banner kind={fundable ? 'ok' : 'warn'}>{fundable ? `${fundable} of your assets can cover ${amt} USDC.` : `None of your quoted assets clearly cover ${amt} USDC right now.`}</Banner>
       <div className="card tablewrap"><table><thead><tr><th>Asset</th><th className="num">Balance</th><th className="num">Accessible</th><th>Verdict</th></tr></thead><tbody>
-        {rows.map(({ h, cls }: any) => <tr key={h.mint}><td><strong>{h.symbol}</strong></td><td className="num">{baseToDisplay(h.balanceBase, h.decimals)}</td><td className="num">{h.quotedMicroUsd === null ? '—' : microUsdToDisplay(h.quotedMicroUsd)}</td><td><span className={`badge ${cls[0]}`}>{cls[1]}</span></td></tr>)}</tbody></table></div></>}
+        {rows.map(({ h, cls }: any) => <tr key={h.mint}><td><strong>{h.symbol}</strong></td><td className="num">{baseToDisplay(h.balanceBase, h.decimals)}</td><td className="num">{h.quotedMicroUsd === null ? 'n/a' : microUsdToDisplay(h.quotedMicroUsd)}</td><td><span className={`badge ${cls[0]}`}>{cls[1]}</span></td></tr>)}</tbody></table></div></>}
     <div className="card"><h2 style={{ marginTop: 0 }}>Have a payment request?</h2><p className="muted small">Paste a TALLY payment link to review and pay it.</p>
       <form onSubmit={e => { e.preventDefault(); const m = link.trim().match(ID); if (m) r.push(`/pay/${m[1]}`); }}><label htmlFor="lnk">Payment link</label><input id="lnk" value={link} onChange={e => setLink(e.target.value)} placeholder="https://…/pay/…" /><div className="row actions" style={{ marginTop: '.6rem' }}><button className="btn" type="submit" disabled={!link.trim()}>Open request</button></div></form></div></>);
 }

@@ -6,13 +6,13 @@ const FLAG: Record<string, string> = { no_reference_price: 'No CoinGecko price',
 const STATUS: Record<string, [string, string]> = { quoted: ['ok', 'Convertible'], direct: ['ok', 'Already USDC'], unquoted: ['warn', 'Reference only'], unpriced: ['bad', 'Unpriced'], dust: ['', 'Dust'] };
 
 export default function Portfolio({ v, cur }: { v: any; cur: string }) {
-  const s = v.summary; const f = (minor: string | null) => (minor === null ? '—' : fiat(minor, cur));
+  const s = v.summary; const f = (minor: string | null) => (minor === null ? 'n/a' : fiat(minor, cur));
   const gap = BigInt(s.quoteGapMicroUsd ?? '0');
   return (<>
     <div className="grid g3">
-      <div className="card"><div className="muted small">Market reference value</div><div className="big">{f(s.referenceTotalFiatMinor)}</div><p className="hint">CoinGecko price × balance, in {cur.toUpperCase()}. What an ordinary wallet shows.</p></div>
-      <div className="card"><div className="muted small">Accessible as USDC today</div><div className="big">{f(s.accessibleFiatMinor)}</div><p className="hint">What live Jupiter routes would actually deliver after slippage protection.</p></div>
-      <div className="card"><div className="muted small">Gap you may not expect</div><div className="big">{gap > 0n ? f(s.quoteGapFiatMinor) : '—'}</div><p className="hint">{gap > 0n ? 'Difference between reference value and quoted exit.' : 'No quoted gap found.'}</p></div>
+      <div className="card stat"><div className="muted small">Market reference value</div><div className="big">{f(s.referenceTotalFiatMinor)}</div><p className="hint">CoinGecko price × balance, in {cur.toUpperCase()}. What an ordinary wallet shows.</p></div>
+      <div className="card stat dark"><div className="muted small">Accessible as USDC today</div><div className="big">{f(s.accessibleFiatMinor)}</div><p className="hint">What live Jupiter routes would actually deliver after slippage protection.</p></div>
+      <div className="card stat"><div className="muted small">Gap you may not expect</div><div className="big">{gap > 0n ? f(s.quoteGapFiatMinor) : 'n/a'}</div><p className="hint">{gap > 0n ? 'Difference between reference value and quoted exit.' : 'No quoted gap found.'}</p></div>
     </div>
     {!v.fiatPerUsd && <div className="banner warn" role="alert">CoinGecko’s {cur.toUpperCase()} rate is unavailable right now, so fiat totals are hidden rather than guessed. USD values below are still shown.</div>}
     {BigInt(s.unquotedReferenceMicroUsd ?? '0') > 0n && <div className="banner info">{microUsdToDisplay(s.unquotedReferenceMicroUsd)} of holdings have a market price but no live quote in this refresh. They are shown as reference only and are not counted as spendable.</div>}
@@ -24,7 +24,7 @@ export default function Portfolio({ v, cur }: { v: any; cur: string }) {
         {v.holdings.map((h: any) => { const [k, l] = STATUS[h.status] ?? ['', h.status]; return (
           <tr key={h.mint}><td><strong>{h.symbol}</strong><div className="mono small muted">{short(h.mint)}</div></td>
             <td className="num">{baseToDisplay(h.balanceBase, h.decimals)}</td>
-            <td className="num">{microUsdToDisplay(h.referenceMicroUsd)}</td><td className="num">{h.quotedMicroUsd === null ? '—' : microUsdToDisplay(h.quotedMicroUsd)}</td>
+            <td className="num">{microUsdToDisplay(h.referenceMicroUsd)}</td><td className="num">{h.quotedMicroUsd === null ? 'n/a' : microUsdToDisplay(h.quotedMicroUsd)}</td>
             <td><span className={`badge ${k}`}>{l}</span>
               {h.flags?.length > 0 && <div className="small" style={{ marginTop: 4 }}>{h.flags.map((x: string) => FLAG[x] ?? x).join(' · ')}</div>}
               <details><summary className="small">Why?</summary><p className="small">{h.explanation}</p>

@@ -4,12 +4,12 @@ export const CURRENCIES = ['usd', 'ngn', 'eur', 'gbp', 'ghs', 'kes', 'zar', 'inr
 function group(int: string) { return int.replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 /** minor units (x100) as a string -> "1,234.50" */
 export function minorToDisplay(minor: string | bigint | null | undefined): string {
-  if (minor === null || minor === undefined) return '—';
+  if (minor === null || minor === undefined) return 'n/a';
   const v = BigInt(minor); const neg = v < 0n; const a = neg ? -v : v;
   return `${neg ? '-' : ''}${group((a / 100n).toString())}.${(a % 100n).toString().padStart(2, '0')}`;
 }
 export function fiat(minor: string | bigint | null | undefined, cur: string): string {
-  if (minor === null || minor === undefined) return '—';
+  if (minor === null || minor === undefined) return 'n/a';
   return `${cur.toUpperCase()} ${minorToDisplay(minor)}`;
 }
 /** base units -> decimal string trimmed to `maxFrac` places */
@@ -18,7 +18,7 @@ export function baseToDisplay(base: string | bigint, decimals: number, maxFrac =
   const whole = v / d; let frac = (v % d).toString().padStart(decimals, '0').slice(0, maxFrac).replace(/0+$/, '');
   return group(whole.toString()) + (frac ? '.' + frac : '');
 }
-export function microUsdToDisplay(m: string | bigint | null | undefined) { return m === null || m === undefined ? '—' : '$' + minorToDisplay(BigInt(m) / 10_000n); }
+export function microUsdToDisplay(m: string | bigint | null | undefined) { return m === null || m === undefined ? 'n/a' : '$' + minorToDisplay(BigInt(m) / 10_000n); }
 /** "12.5" -> base units, exact; null when invalid */
 export function parseUnits(s: string, decimals: number): bigint | null {
   const t = s.trim().replace(/,/g, ''); if (!/^\d*\.?\d*$/.test(t) || t === '' || t === '.') return null;

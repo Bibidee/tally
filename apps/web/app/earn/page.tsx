@@ -5,7 +5,7 @@ import { useSession } from '@/lib/session';
 import { baseToDisplay, parseUnits } from '@/lib/format';
 import { Banner, Confidence, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
 
-const pct = (bps: number | null) => (bps === null ? '—' : (bps / 100).toFixed(2) + '%');
+const pct = (bps: number | null) => (bps === null ? 'n/a' : (bps / 100).toFixed(2) + '%');
 
 function Inner() {
   const s = useSession(); const { address } = s;
@@ -28,7 +28,7 @@ function Inner() {
   return (<><h1>Earn</h1><p className="muted">Put idle USDC to work in Jupiter Lend and take it back out. Earn positions are separate from your spendable money.</p>
     {mk.loading && !m && <Spinner label="Reading the market" />}{mk.err && <Banner kind="bad">{mk.err}</Banner>}
     {m && <div className="grid g3"><div className="card"><div className="muted small">Total rate (variable)</div><div className="big">{pct(m.totalRateBps)}</div><p className="hint">Supply {pct(m.supplyRateBps)} + rewards {pct(m.rewardsRateBps)}. Not guaranteed.</p></div>
-      <div className="card"><div className="muted small">Withdrawable liquidity</div><div className="big">${m.withdrawableBase ? baseToDisplay(BigInt(m.withdrawableBase), 6, 0) : '—'}</div><p className="hint">Protocol-wide. Large withdrawals depend on this.</p></div>
+      <div className="card"><div className="muted small">Withdrawable liquidity</div><div className="big">${m.withdrawableBase ? baseToDisplay(BigInt(m.withdrawableBase), 6, 0) : 'n/a'}</div><p className="hint">Protocol-wide. Large withdrawals depend on this.</p></div>
       <div className="card"><div className="muted small">Your position</div><div className="big">{p ? baseToDisplay(p.underlyingAssets, 6, 4) : '0'} USDC</div><p className="hint">Redeemable now. <Confidence c={m.onChainVerified ? 'live' : 'stale'} label={m.onChainVerified ? 'verified on-chain' : 'unverified'} /></p></div></div>}
     {mk.data && <details className="card" open><summary><strong>Risks, plainly</strong></summary><ul>{mk.data.risk.map((r: string) => <li key={r}>{r}</li>)}</ul></details>}
     <div className="card"><div className="row" role="group" aria-label="Action"><button className={`btn ${action === 'deposit' ? '' : 'secondary'}`} onClick={() => { setAction('deposit'); setIntent(null); }} aria-pressed={action === 'deposit'}>Deposit</button><button className={`btn ${action === 'withdraw' ? '' : 'secondary'}`} onClick={() => { setAction('withdraw'); setIntent(null); }} aria-pressed={action === 'withdraw'}>Withdraw</button></div>

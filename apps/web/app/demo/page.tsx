@@ -28,7 +28,7 @@ export default function Demo({ searchParams }: { searchParams: Promise<{ v?: str
       <tr><td><strong>USDC</strong></td><td className="num">240.00</td><td className="num">$240.00</td><td><span className="badge ok">Pay directly</span></td></tr>
       <tr><td><strong>SOL</strong></td><td className="num">4.2</td><td className="num">$618.00</td><td><span className="badge ok">Can fund (indicative)</span></td></tr>
       <tr><td><strong>JUP</strong></td><td className="num">900</td><td className="num">$110.40</td><td><span className="badge ok">Can fund (indicative)</span></td></tr>
-      <tr><td><strong>BONK</strong></td><td className="num">900,000</td><td className="num">—</td><td><span className="badge warn">Reference only</span></td></tr></tbody></table></div></>);
+      <tr><td><strong>BONK</strong></td><td className="num">900,000</td><td className="num">n/a</td><td><span className="badge warn">Reference only</span></td></tr></tbody></table></div></>);
   if (v === 'review') return (<><h1>Review payment</h1><Banner kind="info">Sample data for illustration.</Banner>
     <div className="card"><dl className="kv"><dt>You pay</dt><dd><b>0.1842 SOL</b> (max)</dd><dt>Recipient receives</dt><dd><b>25.00 USDC</b> exactly</dd><dt>Route</dt><dd>SOL → USDC via Jupiter</dd><dt>Guaranteed minimum</dt><dd>25.00 USDC</dd><dt>Network fee</dt><dd>~0.000005 SOL</dd><dt>Transaction</dt><dd>1 swap + 1 exact transfer, atomic</dd></dl>
       <div className="banner ok">Checked before you sign: allowed programs only, exact transfer is last, recipient matches.</div>

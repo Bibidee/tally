@@ -7,7 +7,7 @@ import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
 import { Banner, Spinner, errMsg, useLoad } from '@/components/ui';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const MEANING: Record<string, string> = { pending: 'Awaiting payment', quoted: 'Awaiting payment', submitted: 'Submitted — verifying on mainnet', confirmed: 'Paid — confirmed on mainnet', finalized: 'Paid — finalized on mainnet', expired: 'Expired', cancelled: 'Cancelled', exception: 'Needs attention', failed: 'Did not execute' };
+const MEANING: Record<string, string> = { pending: 'Awaiting payment', quoted: 'Awaiting payment', submitted: 'Submitted, verifying on mainnet', confirmed: 'Paid, confirmed on mainnet', finalized: 'Paid, finalized on mainnet', expired: 'Expired', cancelled: 'Cancelled', exception: 'Needs attention', failed: 'Did not execute' };
 
 export default function Checkout({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params); const s = useSession();
@@ -40,7 +40,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   const d = quote?.disclosure;
   return (<>
     <h1>{i.title}</h1>
-    <div className="card"><div className="row between"><div><div className="muted small">Recipient receives exactly</div><div className="big">{i.mode === 'usdc_fixed' ? baseToDisplay(i.usdcBase, 6, 6) : need ? '≈ ' + baseToDisplay(need, 6, 2) : '—'} USDC</div>
+    <div className="card"><div className="row between"><div><div className="muted small">Recipient receives exactly</div><div className="big">{i.mode === 'usdc_fixed' ? baseToDisplay(i.usdcBase, 6, 6) : need ? '≈ ' + baseToDisplay(need, 6, 2) : 'n/a'} USDC</div>
       {i.mode === 'fiat_reference' && <p className="small muted">Requested as {fiat(i.fiatAmountMinor, i.fiatCurrency)} (reference). The exact USDC is fixed at quote time from CoinGecko’s live rate.</p>}</div>
       <span className={`badge ${settled ? 'ok' : open ? 'warn' : 'bad'}`}>{MEANING[i.state] ?? i.state}</span></div>
       {i.memo && <p>{i.memo}</p>}<dl className="kv small"><dt>To</dt><dd className="mono">{short(i.recipient)}</dd><dt>Network</dt><dd>Solana mainnet</dd><dt>Expires</dt><dd>{new Date(i.expiresAt).toLocaleString()}</dd></dl>
@@ -59,7 +59,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
         <dl className="kv"><dt>Recipient gets</dt><dd><strong>{baseToDisplay(quote.requiredUsdcBase, 6, 6)} USDC</strong> (exact)</dd>
           <dt>You pay at most</dt><dd><strong>{d.inputMint === USDC ? baseToDisplay(d.maxInputBase, 6, 6) + ' USDC' : baseToDisplay(d.maxInputBase, options.find(o => o.mint === d.inputMint)?.decimals ?? 9, 6) + ' ' + (options.find(o => o.mint === d.inputMint)?.symbol ?? '')}</strong></dd>
           <dt>Route</dt><dd>{d.route}</dd>{d.priceImpactPct && <><dt>Price impact</dt><dd>{(Number(d.priceImpactPct) * 100).toFixed(3)}%</dd></>}
-          <dt>Slippage protection</dt><dd>{d.slippageBps / 100}% — enforced on-chain</dd><dt>Network fee (est.)</dt><dd>{(d.networkFeeLamportsEst / 1e9).toFixed(6)} SOL</dd>
+          <dt>Slippage protection</dt><dd>{d.slippageBps / 100}%, enforced on-chain</dd><dt>Network fee (est.)</dt><dd>{(d.networkFeeLamportsEst / 1e9).toFixed(6)} SOL</dd>
           {d.ataRentLamportsEst > 0 && <><dt>Account rent (est.)</dt><dd>{(d.ataRentLamportsEst / 1e9).toFixed(6)} SOL</dd></>}
           {BigInt(d.excessUsdcBase) > 0n && <><dt>Possible extra USDC to recipient</dt><dd>up to {baseToDisplay(d.excessUsdcBase, 6, 6)}</dd></>}</dl>
         <Banner kind="info">{quote.notice} Quote valid until {new Date(quote.expiresAt).toLocaleTimeString()}.</Banner>
@@ -67,7 +67,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
         {err && <Banner kind="bad">{err}</Banner>}</div>)}</>)}
     {tx && <div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Payment status</h2><p><span className={`badge ${['confirmed', 'finalized'].includes(tx.state) ? 'ok' : ['failed', 'expired', 'exception'].includes(tx.state) ? 'bad' : 'warn'}`}>{tx.state}</span> {tx.meaning}</p>
       {tx.signature && <p className="small">Signature <span className="mono">{tx.signature}</span> · <a href={tx.explorer} target="_blank" rel="noreferrer">Solscan</a></p>}
-      {tx.state === 'submitted' && <p className="small muted">Do not pay again — this page updates automatically.</p>}{tx.reason && <Banner kind="bad">{tx.reason}</Banner>}</div>}
+      {tx.state === 'submitted' && <p className="small muted">Do not pay again, this page updates automatically.</p>}{tx.reason && <Banner kind="bad">{tx.reason}</Banner>}</div>}
     {open && qr && <details className="card"><summary>Share or scan this request</summary><div className="qr"><img src={qr} alt="QR code for this payment request link" width={192} height={192} /></div><p className="small muted">The QR encodes this page’s link, not a raw transfer.</p></details>}
     <p className="cg">Conversion quotes by Jupiter; reference rates by CoinGecko.</p></>);
 }
