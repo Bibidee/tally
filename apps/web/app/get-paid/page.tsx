@@ -7,7 +7,7 @@ import { Banner, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
 
 const TONE: Record<string, string> = { confirmed: 'ok', finalized: 'ok', pending: 'warn', quoted: 'warn', submitted: 'warn', exception: 'bad', expired: '', cancelled: '' };
 function Share({ url }: { url: string }) { const [q, setQ] = useState(''); useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 176 }).then(setQ).catch(() => undefined); }, [url]);
-  return (<div className="row"><div className="qr">{q && <img src={q} alt="QR code for this payment request" width={176} height={176} />}</div><div><p className="mono small">{url}</p><button className="btn sm secondary" onClick={() => navigator.clipboard?.writeText(url)}>Copy link</button></div></div>); }
+  return (<div className="sharebox"><div className="qr">{q && <img src={q} alt="QR code for this payment request" width={176} height={176} />}</div><div><p className="mono small">{url}</p><button className="btn sm" onClick={() => navigator.clipboard?.writeText(url)}>Copy link</button></div></div>); }
 
 function Inner() {
   const s = useSession(); const list = useLoad<any>(() => s.call('/v1/invoices'), [s.address]);
@@ -23,20 +23,20 @@ function Inner() {
   async function cancel(id: string) { try { await s.call(`/v1/invoices/${id}/cancel`, { method: 'POST' }); list.reload(); setOpen(null); } catch (x) { setMsg(errMsg(x)); } }
   return (<><h1>Get Paid</h1><p className="muted">Create a USDC payment request. You receive USDC to {s.address && <span className="mono">{short(s.address)}</span>}. A request is only marked paid after the payment is verified on mainnet.</p>
     <form className="card" onSubmit={create} noValidate><h2 style={{ marginTop: 0 }}>New request</h2>
-      <div className="row" role="group" aria-label="Amount type"><button type="button" className={`btn sm ${mode === 'usdc_fixed' ? '' : 'secondary'}`} aria-pressed={mode === 'usdc_fixed'} onClick={() => setMode('usdc_fixed')}>Fixed USDC</button><button type="button" className={`btn sm ${mode === 'fiat_reference' ? '' : 'secondary'}`} aria-pressed={mode === 'fiat_reference'} onClick={() => setMode('fiat_reference')}>Reference currency</button></div>
+      <div className="seg" role="group" aria-label="Amount type"><button type="button" className={mode === 'usdc_fixed' ? 'on' : ''} aria-pressed={mode === 'usdc_fixed'} onClick={() => setMode('usdc_fixed')}>Fixed USDC</button><button type="button" className={mode === 'fiat_reference' ? 'on' : ''} aria-pressed={mode === 'fiat_reference'} onClick={() => setMode('fiat_reference')}>Reference currency</button></div>
       <div className="grid g2"><div><label htmlFor="gt">Title</label><input id="gt" value={f.title} maxLength={120} onChange={e => setF({ ...f, title: e.target.value })} placeholder="Design work, May" /></div>
         <div><label htmlFor="ga">{mode === 'usdc_fixed' ? 'Amount (USDC)' : 'Amount'}</label><input id="ga" inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></div>
         {mode === 'fiat_reference' && <div><label htmlFor="gc">Currency</label><select id="gc" value={f.cur} onChange={e => setF({ ...f, cur: e.target.value })}>{CURRENCIES.map(c => <option key={c} value={c}>{c.toUpperCase()}</option>)}</select></div>}
         <div><label htmlFor="gm">Note (optional)</label><input id="gm" value={f.memo} maxLength={140} onChange={e => setF({ ...f, memo: e.target.value })} /></div></div>
       {mode === 'fiat_reference' && <p className="hint">The payer pays the USDC equivalent at a CoinGecko rate fixed at checkout. You receive USDC, never fiat.</p>}
       {msg && <Banner kind="bad">{msg}</Banner>}<div className="row actions" style={{ marginTop: '.7rem' }}><button className="btn" type="submit">Create request</button></div></form>
-    {made && <div className="card"><h2 style={{ marginTop: 0 }}>Request created</h2><Share url={made} /></div>}
+    {made && <div className="card made"><span className="stamp-ok">✓ Created</span><h2 style={{ marginTop: 0 }}>Request created</h2><p className="muted small">Share the link or let the payer scan the code.</p><Share url={made} /></div>}
     <h2>Your requests</h2>{list.loading && !list.data && <Spinner />}{list.err && <Banner kind="bad">{list.err}</Banner>}
     {list.data?.invoices.length === 0 && <p className="muted">No requests yet.</p>}
-    {list.data?.invoices.map((i: any) => <div className="card" key={i.id}><div className="row between"><div><strong>{i.title}</strong><div className="small muted">{i.mode === 'usdc_fixed' ? `${baseToDisplay(i.usdcBase, 6, 6)} USDC` : fiat(i.fiatAmountMinor, i.fiatCurrency) + ' (reference)'}</div></div><span className={`badge ${TONE[i.state] ?? ''}`}>{i.state}</span></div>
+    {list.data?.invoices.map((i: any) => <article className={`asset ${TONE[i.state] ?? ''} bill`} key={i.id}><div className="row between"><div><strong>{i.title}</strong><div className="small muted">{i.mode === 'usdc_fixed' ? `${baseToDisplay(i.usdcBase, 6, 6)} USDC` : fiat(i.fiatAmountMinor, i.fiatCurrency) + ' (reference)'}</div></div><span className={`badge withdot ${TONE[i.state] ?? ''}`}>{i.state}</span></div>
       <div className="row actions" style={{ marginTop: '.5rem' }}><button className="btn sm secondary" onClick={() => (open === i.id ? setOpen(null) : view(i.id))} aria-expanded={open === i.id}>{open === i.id ? 'Hide' : 'Details & QR'}</button>{['pending', 'quoted'].includes(i.state) && <button className="btn sm secondary" onClick={() => cancel(i.id)}>Cancel</button>}</div>
-      {open === i.id && (!detail ? <Spinner label="Checking the chain" /> : <div style={{ marginTop: '.7rem' }}><Share url={`${location.origin}/pay/${i.id}`} />
+      {open === i.id && (!detail ? <Spinner label="Checking the chain" /> : <div style={{ marginTop: '.9rem' }}><Share url={`${location.origin}/pay/${i.id}`} />
         {detail.receipt && <Banner kind="ok">Verified: {detail.receipt.commitment}. <a href={`https://solscan.io/tx/${detail.receipt.signature}`} target="_blank" rel="noreferrer">Solscan</a></Banner>}
-        {detail.exceptions?.length > 0 && <Banner kind="bad"><strong>Mismatched transfers detected</strong>{detail.exceptions.map((x: any) => <div key={x.signature} className="small">{x.reason}, <span className="mono">{short(x.signature)}</span></div>)}</Banner>}</div>)}</div>)}</>);
+        {detail.exceptions?.length > 0 && <Banner kind="bad"><strong>Mismatched transfers detected</strong>{detail.exceptions.map((x: any) => <div key={x.signature} className="small">{x.reason}, <span className="mono">{short(x.signature)}</span></div>)}</Banner>}</div>)}</article>)}</>);
 }
 export default function GetPaid() { return <SignInGate why="Requests are created for a wallet you’ve verified as yours."><Inner /></SignInGate>; }
