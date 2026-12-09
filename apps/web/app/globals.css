@@ -343,3 +343,13 @@ nav.main a[aria-current=page]{background:var(--ink);color:#fff}nav.main a[aria-c
 .ev .mini{height:6px;border-radius:4px;background:#fff;border:1px solid var(--line-2);overflow:hidden;margin-top:4px}.ev .mini i{display:block;height:100%;background:var(--ink)}
 @media (max-width:640px){.a-top{grid-template-columns:auto 1fr auto;grid-template-areas:"av id badge" "bal bal bal"}.a-top .avatar{grid-area:av}.a-top .a-id{grid-area:id}.a-top .badge{grid-area:badge}.a-top .a-bal{grid-area:bal;text-align:left;display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--line);padding-top:.5rem}.a-vals{grid-template-columns:1fr 1fr}.a-meter{grid-column:1/-1}.asset{padding:.9rem 1rem}.avatar{width:42px;height:42px}}
 @media (prefers-reduced-motion:reduce){.a-meter .track i{animation:none}.a-why-body{animation:none}.asset:hover{transform:none}}
+
+.asset .bill-note{margin:.7rem 0 0;color:var(--ink-2);font-size:.92rem;padding:.55rem .8rem;border-radius:10px;background:var(--sand)}
+.asset.bill .a-top{grid-template-columns:auto 1fr auto auto}
+.timeline{list-style:none;margin:1.2rem 0;padding:0 0 0 1.2rem;position:relative;display:grid;gap:.9rem}
+.timeline::before{content:"";position:absolute;left:6px;top:8px;bottom:8px;width:2px;background:repeating-linear-gradient(var(--line-2) 0 5px,transparent 5px 10px)}
+.tl{position:relative;animation:pagein .5s both}.tl-dot{position:absolute;left:-1.2rem;top:1.05rem;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--ink);z-index:1}
+.tl.ok .tl-dot{background:#2E9E5B}.tl.warn .tl-dot{background:var(--amber)}.tl.bad .tl-dot{background:#D2432F}
+.tl-card{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:.9rem 1.1rem;transition:border-color .2s,box-shadow .2s,transform .2s}.tl-card:hover{border-color:var(--ink);box-shadow:4px 4px 0 var(--amber);transform:translate(-2px,-2px)}
+.tl-card a{display:inline-block;margin-top:.4rem;font-weight:600}
+@media (max-width:640px){.asset.bill .a-top{grid-template-columns:auto 1fr auto;grid-template-areas:"av id badge" "bal bal bal"}.asset.bill .a-top .avatar{grid-area:av}.asset.bill .a-top .a-id{grid-area:id}.asset.bill .a-top .badge{grid-area:badge}.asset.bill .a-top .a-bal{grid-area:bal}}

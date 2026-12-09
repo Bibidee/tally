@@ -25,3 +25,5 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   }, [...deps, n]);
   return { data, err, loading, reload: () => setN(x => x + 1) };
 }
+
+export const Avatar = ({ sym }: { sym: string }) => { const hue = [...String(sym)].reduce((a, c) => a + c.charCodeAt(0), 0) % 5; return <span className={`avatar h${hue}`} aria-hidden>{String(sym).slice(0, 2).toUpperCase()}</span>; };

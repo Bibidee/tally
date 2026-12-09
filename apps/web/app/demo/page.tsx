@@ -2,7 +2,7 @@
 // Sample-data views used only to produce labelled product screenshots for the landing page. No real wallet.
 import { use, useEffect } from 'react';
 import Portfolio from '@/components/Portfolio';
-import { Banner } from '@/components/ui';
+import { Avatar, Banner } from '@/components/ui';
 
 const M = 1_000_000;
 const SAMPLE: any = {
@@ -24,17 +24,14 @@ export default function Demo({ searchParams }: { searchParams: Promise<{ v?: str
   if (v === 'pay') return (<><h1>Can I afford it?</h1><p className="muted">Start with the amount. TALLY shows which of your assets can actually cover it.</p>
     <div className="card"><label>Amount to pay (USDC)</label><input readOnly value="25.00" /></div>
     <Banner kind="ok">3 of your assets can cover 25.00 USDC.</Banner>
-    <div className="card tablewrap"><table><thead><tr><th>Asset</th><th className="num">Balance</th><th className="num">Accessible</th><th>Verdict</th></tr></thead><tbody>
-      <tr><td><strong>USDC</strong></td><td className="num">240.00</td><td className="num">$240.00</td><td><span className="badge ok">Pay directly</span></td></tr>
-      <tr><td><strong>SOL</strong></td><td className="num">4.2</td><td className="num">$618.00</td><td><span className="badge ok">Can fund (indicative)</span></td></tr>
-      <tr><td><strong>JUP</strong></td><td className="num">900</td><td className="num">$110.40</td><td><span className="badge ok">Can fund (indicative)</span></td></tr>
-      <tr><td><strong>BONK</strong></td><td className="num">900,000</td><td className="num">n/a</td><td><span className="badge warn">Reference only</span></td></tr></tbody></table></div></>);
+    <div className="assets">{[['USDC', '240', '$240.00', 100, 'ok', 'Pay directly'], ['SOL', '4.2', '$618.00', 100, 'ok', 'Can fund (indicative)'], ['JUP', '900', '$110.40', 100, 'ok', 'Can fund (indicative)'], ['BONK', '900,000', 'n/a', 0, 'warn', 'Reference only']].map(([sym, bal, acc, pct, k, l]) => <article className={`asset ${k}`} key={String(sym)}>
+      <div className="a-top"><Avatar sym={String(sym)} /><div className="a-id"><strong>{sym}</strong><span className="small muted">{k === 'ok' ? 'Can cover this payment' : 'Not confirmed by a live quote'}</span></div><div className="a-bal"><span className="small muted">Balance</span><b>{bal}</b></div><span className={`badge withdot ${k}`}>{l}</span></div>
+      <div className="a-vals"><div><span className="small muted">Accessible</span><b>{acc}</b></div><div><span className="small muted">Needed</span><b>25.00 USDC</b></div><div className="a-meter"><div className="track"><i style={{ width: `${pct}%` }} className={Number(pct) >= 100 ? 'full' : 'low'} /></div><span className="small muted">{Number(pct) ? 'Covers 100% of the amount' : 'No live quote'}</span></div></div></article>)}</div></>);
   if (v === 'review') return (<><h1>Review payment</h1><Banner kind="info">Sample data for illustration.</Banner>
     <div className="card"><dl className="kv"><dt>You pay</dt><dd><b>0.1842 SOL</b> (max)</dd><dt>Recipient receives</dt><dd><b>25.00 USDC</b> exactly</dd><dt>Route</dt><dd>SOL → USDC via Jupiter</dd><dt>Guaranteed minimum</dt><dd>25.00 USDC</dd><dt>Network fee</dt><dd>~0.000005 SOL</dd><dt>Transaction</dt><dd>1 swap + 1 exact transfer, atomic</dd></dl>
       <div className="banner ok">Checked before you sign: allowed programs only, exact transfer is last, recipient matches.</div>
       <div className="row actions" style={{ marginTop: '.8rem' }}><button className="btn">Sign in your wallet</button></div></div></>);
   if (v === 'activity') return (<><h1>Activity</h1><Banner kind="info">Sample data for illustration.</Banner>
-    <div className="card"><ul className="plain">
-      {[['Paid 25.00 USDC', 'finalized', 'ok'], ['Deposited 100.00 USDC to Earn', 'confirmed', 'ok'], ['Invoice #1042 · 3.00 USDC', 'finalized', 'ok'], ['Paid 12.50 USDC', 'pending', 'warn']].map(([t, s, k]) => <li key={t} className="row between"><span>{t}</span><span className={`badge ${k}`}>{s}</span></li>)}</ul></div></>);
+    <ol className="timeline">{[['Paid 25.00 USDC', 'Finalized · 2 min ago', 'ok'], ['Deposited 100.00 USDC to Earn', 'Confirmed · 1 hr ago', 'ok'], ['Invoice #1042 · 3.00 USDC', 'Finalized · yesterday', 'ok'], ['Paid 12.50 USDC', 'Pending · just now', 'warn']].map(([t, m, k]) => <li key={t} className={`tl ${k}`}><span className="tl-dot" /><div className="tl-card"><div className="row between"><div><strong>{t}</strong><div className="small muted">{m}</div></div><span className={`badge withdot ${k}`}>{String(m).split(' ')[0]}</span></div></div></li>)}</ol></>);
   return null;
 }

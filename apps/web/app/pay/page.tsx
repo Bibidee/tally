@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, microUsdToDisplay, parseUnits } from '@/lib/format';
-import { Banner, SignInGate, Spinner, useLoad } from '@/components/ui';
+import { Avatar, Banner, SignInGate, Spinner, useLoad } from '@/components/ui';
 
 /** Amount-first: which of MY assets could fund this payment, honestly ranked by what Jupiter would actually deliver. */
 function Inner() {
@@ -29,8 +29,13 @@ function Inner() {
     {loading && !data && <Spinner label="Checking your assets" />}{err && <Banner kind="bad">{err}</Banner>}
     {data && need !== null && need > 0n && <>
       <Banner kind={fundable ? 'ok' : 'warn'}>{fundable ? `${fundable} of your assets can cover ${amt} USDC.` : `None of your quoted assets clearly cover ${amt} USDC right now.`}</Banner>
-      <div className="card tablewrap"><table><thead><tr><th>Asset</th><th className="num">Balance</th><th className="num">Accessible</th><th>Verdict</th></tr></thead><tbody>
-        {rows.map(({ h, cls }: any) => <tr key={h.mint}><td><strong>{h.symbol}</strong></td><td className="num">{baseToDisplay(h.balanceBase, h.decimals)}</td><td className="num">{h.quotedMicroUsd === null ? 'n/a' : microUsdToDisplay(h.quotedMicroUsd)}</td><td><span className={`badge ${cls[0]}`}>{cls[1]}</span></td></tr>)}</tbody></table></div></>}
+      <div className="assets">{rows.map(({ h, cls }: any) => { const q = h.quotedMicroUsd === null ? null : Number(h.quotedMicroUsd); const pct = q === null || !needMicro ? 0 : Math.max(2, Math.min(100, Math.round((q / Number(needMicro)) * 100)));
+        return (<article className={`asset ${cls[0]}`} key={h.mint}>
+          <div className="a-top"><Avatar sym={h.symbol} /><div className="a-id"><strong>{h.symbol}</strong><span className="small muted">{cls[0] === 'ok' ? 'Can cover this payment' : cls[0] === 'warn' ? 'Not confirmed by a live quote' : 'Cannot cover this payment'}</span></div>
+            <div className="a-bal"><span className="small muted">Balance</span><b>{baseToDisplay(h.balanceBase, h.decimals)}</b></div><span className={`badge withdot ${cls[0]}`}>{cls[1]}</span></div>
+          <div className="a-vals"><div><span className="small muted">Accessible</span><b>{h.quotedMicroUsd === null ? 'n/a' : microUsdToDisplay(h.quotedMicroUsd)}</b></div><div><span className="small muted">Needed</span><b>{amt || '0'} USDC</b></div>
+            <div className="a-meter"><div className="track"><i style={{ width: `${pct}%` }} className={pct >= 100 ? 'full' : pct >= 60 ? 'mid' : 'low'} /></div><span className="small muted">{q === null ? 'No live quote' : `Covers ${pct}% of the amount`}</span></div></div>
+        </article>); })}</div></>}
     <div className="card"><h2 style={{ marginTop: 0 }}>Have a payment request?</h2><p className="muted small">Paste a TALLY payment link to review and pay it.</p>
       <form onSubmit={e => { e.preventDefault(); const m = link.trim().match(ID); if (m) r.push(`/pay/${m[1]}`); }}><label htmlFor="lnk">Payment link</label><input id="lnk" value={link} onChange={e => setLink(e.target.value)} placeholder="https://…/pay/…" /><div className="row actions" style={{ marginTop: '.6rem' }}><button className="btn" type="submit" disabled={!link.trim()}>Open request</button></div></form></div></>);
 }
