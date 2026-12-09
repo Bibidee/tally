@@ -8,8 +8,8 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 SOLANA_NETWORK = "mainnet-beta"
 PRIVY_APP_ID = "cmxg8s8q600r90hl2uccoqb24"          # public identifier, same value as NEXT_PUBLIC_PRIVY_APP_ID
-ALLOWED_ORIGINS = "http://localhost:3000"           # set to the exact Vercel origin(s) at deploy time
-APP_URL = "http://localhost:3000"
+ALLOWED_ORIGINS = "https://tally-app-bibidees-projects.vercel.app,http://localhost:3000"
+APP_URL = "https://tally-app-bibidees-projects.vercel.app"
 # Per-flow release switches: validated flows ship ON. Emergency stops default inactive ("0").
 FLOW_PAY = "on"
 FLOW_EARN_DEPOSIT = "on"
@@ -21,7 +21,7 @@ EMERGENCY_STOP_EARN_WITHDRAW = "0"
 [[d1_databases]]
 binding = "DB"
 database_name = "tally"
-database_id = "9ec99bfa-496f-421f-8125-4822f7ed80c4"
+database_id = "bc6c0d2f-9aec-49ea-8b7c-75f8ee1a65ae"
 migrations_dir = "../../migrations"
 
 [triggers]
