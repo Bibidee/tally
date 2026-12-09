@@ -8,8 +8,8 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 SOLANA_NETWORK = "mainnet-beta"
 PRIVY_APP_ID = "cmxg8s8q600r90hl2uccoqb24"          # public identifier, same value as NEXT_PUBLIC_PRIVY_APP_ID
-ALLOWED_ORIGINS = "https://tally-app-bibidees-projects.vercel.app,http://localhost:3000"
-APP_URL = "https://tally-app-bibidees-projects.vercel.app"
+ALLOWED_ORIGINS = "https://tally-app-xi.vercel.app,https://tally-app-bibidees-projects.vercel.app,http://localhost:3000"
+APP_URL = "https://tally-app-xi.vercel.app"
 # Per-flow release switches: validated flows ship ON. Emergency stops default inactive ("0").
 FLOW_PAY = "on"
 FLOW_EARN_DEPOSIT = "on"
