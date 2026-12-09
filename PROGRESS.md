@@ -18,7 +18,7 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 
 ## Outstanding (not claimed)
 - [ ] No real mainnet settlement exists (evidence level D). Mainnet payments are simulated and fork-tested only
-- [ ] Privy iframe, email OTP and in-browser signing are not automated (blocked in the test sandbox); only a manual sign-in was confirmed
+- [x] Privy sign-in automated on production with a Privy test account (`npm run test:e2e:login`): modal, code step, authenticated Worker calls (200), embedded wallet address shown. Signing and external wallets are still not automated
 - [ ] First-time-recipient acknowledgement UI not visually verified in a real signed-in browser
 - [ ] Earn withdraw construction CPU not measured; heavy calls exceed the documented 10 ms free-plan CPU in measurements though no invocation failed
 - [x] Production browser e2e run against the live URL: 50/50 pass (10 views x 5 widths); the expected 404 for an unknown invoice is ignored
