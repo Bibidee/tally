@@ -12,3 +12,6 @@
 * **Production measurement:** `scripts/prod-cpu.mjs` and `scripts/cf-cpu.sh` against the deployed Worker; see `docs/CPU.md`.
 * **Evidence levels:** see `docs/EVIDENCE.md` (offline vs mainnet simulation vs fork execution vs mainnet settlement).
 * **E2E:** `npm run test:e2e` (Playwright, responsive + landmarks + no horizontal overflow). CI runs lint/typecheck/offline tests/build.
+
+## Automated Privy sign-in
+`npm run test:e2e:login` signs in on the live app with a Privy test account (fixed email and code, no inbox). Enable test accounts in the Privy dashboard (Login methods, Email), then set `TALLY_TEST_EMAIL`, `TALLY_TEST_OTP` and `WEB_URL`. It checks the modal, the code step, an authenticated Worker call and the embedded wallet address. It does not sign or send payments. Without the variables it exits 2 (skipped).
