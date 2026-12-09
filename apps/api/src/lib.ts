@@ -6,7 +6,7 @@ export interface Env {
   DB: D1Database;
   COINGECKO_API_KEY: string; JUPITER_API_KEY: string; HELIUS_API_KEY: string; PRIVY_APP_SECRET: string;
   PRIVY_APP_ID: string; ALLOWED_ORIGINS: string; APP_URL: string; SOLANA_NETWORK: string;
-  MAINNET_RPC_URL?: string;
+  MAINNET_RPC_URL?: string; JUPITER_DEXES?: string;
   FLOW_PAY?: string; FLOW_EARN_DEPOSIT?: string; FLOW_EARN_WITHDRAW?: string;
   EMERGENCY_STOP_PAY?: string; EMERGENCY_STOP_EARN_DEPOSIT?: string; EMERGENCY_STOP_EARN_WITHDRAW?: string;
 }
@@ -27,10 +27,10 @@ export async function sha256Hex(s: string | Uint8Array) {
 interface Services { cg: CoinGeckoClient; jup: JupiterClient; rpc: MainnetRpc; connection: Connection; key: string }
 let svc: Services | null = null;
 export function services(env: Env): Services {
-  const key = `${env.COINGECKO_API_KEY}|${env.JUPITER_API_KEY}|${env.HELIUS_API_KEY}|${env.MAINNET_RPC_URL ?? ''}`;
+  const key = `${env.COINGECKO_API_KEY}|${env.JUPITER_API_KEY}|${env.HELIUS_API_KEY}|${env.MAINNET_RPC_URL ?? ''}|${env.JUPITER_DEXES ?? ''}`;
   if (svc && svc.key === key) return svc;
   const url = env.MAINNET_RPC_URL ?? `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(env.HELIUS_API_KEY)}`;
-  svc = { key, cg: new CoinGeckoClient({ apiKey: env.COINGECKO_API_KEY }), jup: new JupiterClient(env.JUPITER_API_KEY), rpc: new MainnetRpc(url), connection: new Connection(url, 'confirmed'), };
+  svc = { key, cg: new CoinGeckoClient({ apiKey: env.COINGECKO_API_KEY }), jup: Object.assign(new JupiterClient(env.JUPITER_API_KEY), { dexes: env.JUPITER_DEXES || undefined }), rpc: new MainnetRpc(url), connection: new Connection(url, 'confirmed'), };
   return svc;
 }
 /** Test/proof hook: lets the CoinGecko dependency test disable the adapter at runtime. */

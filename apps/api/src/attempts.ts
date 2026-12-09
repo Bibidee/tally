@@ -79,7 +79,7 @@ interface AttemptRow { id: string; kind: 'payment' | 'earn_deposit' | 'earn_with
 export async function submitSigned(env: Env, a: { intentId: string; signedTransaction: string; principalAddresses: string[] }) {
   const att = await env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(a.intentId).first<AttemptRow>();
   if (!att) throw new HttpError(404, 'NOT_FOUND', 'Unknown intent.');
-  if (att.signature && att.state !== 'simulated') return { signature: att.signature, state: att.state, idempotent: true };
+  if (att.signature && att.state !== 'simulated') return { id: att.id, signature: att.signature, state: att.state, idempotent: true };
   assertFlow(env, att.kind === 'payment' ? 'pay' : att.kind === 'earn_deposit' ? 'earn_deposit' : 'earn_withdraw');
   if (att.state !== 'simulated') throw new HttpError(409, 'BAD_STATE', `Intent is ${att.state}.`);
   if (att.expires_at < nowIso()) { await setState(env, att.id, 'expired'); throw new HttpError(410, 'INTENT_EXPIRED', 'Quote expired; request a new one. No transaction was submitted and no fee was charged.'); }
@@ -105,7 +105,7 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
 
   // atomic one-time transition: only one caller can move simulated -> submitted
   const moved = await env.DB.prepare("UPDATE payment_attempts SET state='submitted', signature=?, signed_digest=?, submitted_at=?, updated_at=? WHERE id=? AND state='simulated'").bind(signature, digest, nowIso(), nowIso(), att.id).run();
-  if (!moved.meta.changes) { const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { signature: cur?.signature, state: cur?.state, idempotent: true }; }
+  if (!moved.meta.changes) { const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true }; }
   if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='submitted', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(nowIso(), att.invoice_id).run();
   try {
     const sent = await rpc.sendSigned(a.signedTransaction);
@@ -119,7 +119,7 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
     }
     // unknown outcome (timeout/network): keep 'submitted' — it may have landed. Reconcile by signature; never auto-resend.
   }
-  return { signature, state: 'submitted', explorer: MAINNET.explorer(signature) };
+  return { id: att.id, signature, state: 'submitted', explorer: MAINNET.explorer(signature) };
 }
 
 const setState = (env: Env, id: string, state: string) => env.DB.prepare('UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN (\'simulated\',\'submitted\')').bind(state, nowIso(), id).run();

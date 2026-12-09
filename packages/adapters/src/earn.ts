@@ -1,6 +1,6 @@
 import { Connection, PublicKey, TransactionMessage, VersionedTransaction } from '@solana/web3.js';
 import BN from 'bn.js';
-import { getDepositIxs, getWithdrawIxs, getLendingTokenDetails, getUserLendingPositionByAsset } from '@jup-ag/lend/earn';
+import { getDepositIxs, getWithdrawIxs, getRedeemIxs, getLendingTokenDetails, getUserLendingPositionByAsset } from '@jup-ag/lend/earn';
 import { MAINNET } from '@tally/contracts';
 import { decode, validateEarnMessage, TxRejected, assertU64, type EarnIntentSpec } from '@tally/engine';
 import { MainnetRpc } from './helius';
@@ -47,15 +47,18 @@ export interface PreparedEarn { spec: EarnIntentSpec; messageB64: string; unsign
 export async function prepareEarn(a: { rpc: MainnetRpc; connection: Connection; owner: string; action: 'deposit' | 'withdraw'; amountBase: bigint; full?: boolean }): Promise<PreparedEarn> {
   assertU64(a.amountBase); if (a.amountBase <= 0n) throw new TxRejected('AMOUNT', 'amount must be positive');
   const owner = new PublicKey(a.owner); const asset = new PublicKey(MAINNET.usdc.mint);
-  let amount = a.amountBase;
+  let amount = a.amountBase; let sharesToRedeem: bigint | null = null;
   if (a.action === 'withdraw') {
     const pos = await readPosition(a.connection, a.owner); const redeemable = BigInt(pos.underlyingAssets);
     if (redeemable === 0n) throw new TxRejected('NO_POSITION', 'there is no Earn position to withdraw');
-    if (a.full) amount = redeemable; else if (amount > redeemable) throw new TxRejected('OVER_WITHDRAW', `requested ${amount} exceeds redeemable ${redeemable}`);
+    // A full exit must burn ALL shares. Withdrawing the rounded-down asset amount can require more shares than are held
+    // (found by the Surfpool fork test: Custom:1 insufficient shares), so full exits redeem shares instead.
+    if (a.full) { amount = redeemable; sharesToRedeem = BigInt(pos.shares); } else if (amount > redeemable) throw new TxRejected('OVER_WITHDRAW', `requested ${amount} exceeds redeemable ${redeemable}`);
   }
-  const built = a.action === 'deposit'
-    ? await getDepositIxs({ amount: new BN(amount.toString()), asset, signer: owner, connection: a.connection, market: 'main', includeATASetup: true })
-    : await getWithdrawIxs({ amount: new BN(amount.toString()), asset, signer: owner, connection: a.connection, market: 'main', includeATASetup: true });
+  const common = { asset, signer: owner, connection: a.connection, market: 'main' as const, includeATASetup: true };
+  const built = a.action === 'deposit' ? await getDepositIxs({ amount: new BN(amount.toString()), ...common })
+    : sharesToRedeem !== null ? await getRedeemIxs({ shares: new BN(sharesToRedeem.toString()), ...common })
+    : await getWithdrawIxs({ amount: new BN(amount.toString()), ...common });
   const bh = await a.rpc.latestBlockhash('confirmed');
   const msg = new TransactionMessage({ payerKey: owner, recentBlockhash: bh.blockhash, instructions: built.ixs }).compileToV0Message();
   const spec: EarnIntentSpec = { owner: a.owner, action: a.action, asset: MAINNET.usdc.mint, fToken: MAINNET.earnUsdcFToken, amountBase: amount };

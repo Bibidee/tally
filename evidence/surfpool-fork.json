@@ -1,0 +1,87 @@
+{
+  "kind": "surfpool-mainnet-fork",
+  "note": "Settlement occurred on a local Surfpool fork of mainnet state. It is NOT a mainnet transaction.",
+  "scenarios": [
+    {
+      "name": "direct USDC",
+      "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "requiredUsdcBase": "5000000",
+      "route": "Direct USDC transfer",
+      "maxInputBase": "5000000",
+      "spentInputBase": "5000000",
+      "recipientDeltaBase": "5000000",
+      "signature": "4G6YM23ib9J7kL3NMt2wZZgKPiDmxKVK4kPfpdN2Ynfk2cpaCAJPUhz7r9PYcJixF5tprm6gLxqUmdwBLKPE9mEW",
+      "state": "finalized",
+      "invoiceState": "confirmed",
+      "duplicatePaymentBlocked": true,
+      "simulationUnits": 13683
+    },
+    {
+      "name": "SOL swap + settle",
+      "inputMint": "So11111111111111111111111111111111111111112",
+      "requiredUsdcBase": "7500000",
+      "route": "Raydium CLMM → Whirlpool",
+      "maxInputBase": "121344701",
+      "spentInputBase": "124340581",
+      "recipientDeltaBase": "7500000",
+      "signature": "47CuPXE8mDiFdvJAyq8oj5aBk9LXdBKtkE5epTFbyy1Sw8JrFnZt3dKNyBC6s7D7hoeCs1yRaW5tr9qwfom3r9B",
+      "state": "finalized",
+      "invoiceState": "confirmed",
+      "duplicatePaymentBlocked": true,
+      "simulationUnits": 211439
+    },
+    {
+      "name": "USDT swap + settle",
+      "inputMint": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "requiredUsdcBase": "3250000",
+      "route": "Raydium CLMM → Whirlpool",
+      "maxInputBase": "3299437",
+      "spentInputBase": "3299437",
+      "recipientDeltaBase": "3250000",
+      "signature": "2KDAUa1rprqZ87Fc5dJiBfLgpB1eVMyh3icP2rYRGAv1nLzMQxBAywRuC4ChsjFbCqY9oQLp4ykqVWACEntVUq8U",
+      "state": "finalized",
+      "invoiceState": "confirmed",
+      "duplicatePaymentBlocked": true,
+      "simulationUnits": 198439
+    },
+    {
+      "name": "BONK swap + settle",
+      "inputMint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "requiredUsdcBase": "2000000",
+      "route": "Whirlpool → Raydium CLMM → Meteora DLMM",
+      "maxInputBase": "104202036497",
+      "spentInputBase": "104202036497",
+      "recipientDeltaBase": "2000000",
+      "signature": "5WHGd41tcpXfz17KeaStX6CaX9ke1NWDcP1keE5Tq6mrYLhR8ruuUbDxwUJRvJzmX4ARNouVhgjP55HKfBbEYGxN",
+      "state": "finalized",
+      "invoiceState": "confirmed",
+      "duplicatePaymentBlocked": true,
+      "simulationUnits": 167892
+    },
+    {
+      "name": "adversarial",
+      "substitutedMessageRejected": 422,
+      "unsignedRejected": 422,
+      "attackerReceived": "0",
+      "honestPaymentStillSettled": true,
+      "replayIdempotentNoRebroadcast": true
+    },
+    {
+      "name": "rollback",
+      "outcome": "rejected",
+      "merchantCredited": "0",
+      "payerUsdcUnchanged": "1000000",
+      "invoiceState": "pending"
+    },
+    {
+      "name": "earn deposit+withdraw",
+      "deposited": "20000000",
+      "positionAfterDeposit": "19999999",
+      "usdcAfterWithdrawAll": "99999998",
+      "depositSignature": "4cPtmVyWFy6cV8vNjnpkYQRYFYpXbBNw5wLuZsxa6CAuMNQv67EEB6jAtTtGKKW7yjWY1vBbu7kW4zn1PRvKnd8S",
+      "withdrawSignature": "2HnV8iWHz8XSP2cDbvNHHHG6fz3MU97adFAxgx6Z77ESuqWekQMWsmux6WKeyFKQnE2zX4aUXAnHxiavWwZjffzr"
+    }
+  ],
+  "surfpoolVersion": "1.9.0",
+  "generatedAt": "2026-12-09T15:43:21.459Z"
+}

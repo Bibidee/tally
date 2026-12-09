@@ -19,6 +19,8 @@ export class JupiterError extends Error { constructor(public status: number, msg
 export class JupiterClient {
   private remaining = Infinity; private resetAtMs = 0; private chain: Promise<unknown> = Promise.resolve(); private cache = new Map<string, { at: number; v: unknown }>();
   public stats = { requests: 0, retried429: 0, cacheHits: 0, waitedMs: 0 };
+  /** Optional comma-separated venue allowlist forwarded to Jupiter (operational control; also used for deterministic fork tests). */
+  dexes?: string;
   constructor(private apiKey: string, private f: typeof fetch = fetch.bind(globalThis), private base = 'https://api.jup.ag/swap/v2',
     private sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms)), private now: () => number = Date.now, private cacheTtlMs = 15_000, private maxWaitMs = 12_000) {}
 
@@ -50,7 +52,7 @@ export class JupiterClient {
 
   async build(p: { inputMint: string; outputMint: string; amount: bigint; taker: string; slippageBps: number; maxAccounts?: number }): Promise<JupBuildResponse> {
     const u = new URL(`${this.base}/build`);
-    u.search = new URLSearchParams({ inputMint: p.inputMint, outputMint: p.outputMint, amount: p.amount.toString(), taker: p.taker, slippageBps: String(p.slippageBps), ...(p.maxAccounts ? { maxAccounts: String(p.maxAccounts) } : {}) }).toString();
+    u.search = new URLSearchParams({ inputMint: p.inputMint, outputMint: p.outputMint, amount: p.amount.toString(), taker: p.taker, slippageBps: String(p.slippageBps), ...(p.maxAccounts ? { maxAccounts: String(p.maxAccounts) } : {}), ...(this.dexes ? { dexes: this.dexes } : {}) }).toString();
     const j = await this.getJson<JupBuildResponse>(u.toString(), 'Jupiter build');
     if (j.swapMode && j.swapMode !== 'ExactIn') throw new JupiterError(502, `unexpected swap mode ${j.swapMode}`);
     return j;
