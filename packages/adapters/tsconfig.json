@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "composite": true, "outDir": "dist", "rootDir": "src" }, "include": ["src"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "noEmit": true, "composite": false, "rootDir": "..", "baseUrl": ".", "paths": { "@tally/*": ["../*/src/index.ts"] } }, "include": ["src", "../engine/src", "../contracts/src"] }

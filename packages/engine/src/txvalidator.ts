@@ -140,7 +140,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
   if (wrapLamports > s.maxInputBase) reject('WRAP_AMOUNT', 'wrapped SOL exceeds the disclosed maximum input');
   if (ataCreations > 4) reject('ATA_COUNT', 'too many account creations');
   const priority = ((cb.price ?? 0n) * BigInt(cb.limit ?? 200_000)) / 1_000_000n;
-  return { ok: true, instructionCount: m.ixs.length, programs: [...programs], priorityFeeLamports: priority, swapIdx, transferIndex: transferIdx, ataCreations } as unknown as ValidationReport;
+  return { ok: true, instructionCount: m.ixs.length, programs: [...programs], priorityFeeLamports: priority, swapIndex: swapIdx, transferIndex: transferIdx, ataCreations };
 }
 
 /** Earn deposit/withdraw: only reviewed lending program + token plumbing for the owner. */
@@ -170,7 +170,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
 
 /** Hash helpers: bind reviewed message to the signed one. */
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', bytes);
+  const d = await crypto.subtle.digest("SHA-256", bytes.slice());
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 export const messageBytes = (tx: VersionedTransaction): Uint8Array => tx.message.serialize();

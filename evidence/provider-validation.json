@@ -1,0 +1,267 @@
+{
+  "generatedAt": "2026-12-09T15:05:31.648Z",
+  "network": "solana mainnet (read-only; no transactions signed or broadcast)",
+  "coingecko_key_usage": {
+    "status": "PASS",
+    "ms": 527,
+    "usage": {
+      "remaining": 498495,
+      "monthly": 500000,
+      "rpm": 500
+    },
+    "confidence": "live"
+  },
+  "coingecko_ngn_fx": {
+    "status": "PASS",
+    "ms": 129,
+    "ngnPerUsd": 1365.119999,
+    "updatedAt": "2026-12-09T15:05:23.000Z",
+    "confidence": "live"
+  },
+  "coingecko_supported_currencies": {
+    "status": "PASS",
+    "ms": 105,
+    "count": 63,
+    "hasNgn": true
+  },
+  "coingecko_token_evidence_bonk": {
+    "status": "PASS",
+    "ms": 571,
+    "evidence": {
+      "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "poolLiquidityUsd": 674228.2317000001,
+      "topPoolLiquidityUsd": 191521.9961,
+      "poolCount": 20,
+      "volume24hUsd": 312274.85345856356,
+      "poolNames": [
+        "Bonk / SOL",
+        "Bonk / USDC",
+        "Bonk / SOL"
+      ],
+      "name": "Bonk",
+      "symbol": "Bonk",
+      "decimals": 5,
+      "gtScore": 54.639389610389614,
+      "isHoneypot": "unknown",
+      "top10HolderPct": 40.9649,
+      "holderCount": 1015398,
+      "rangeBps7d": 3854
+    },
+    "confidence": "live"
+  },
+  "helius_health": {
+    "status": "PASS",
+    "ms": 389,
+    "slot": 479440620
+  },
+  "coingecko_top_holders_pick_address": {
+    "status": "PASS",
+    "ms": 159,
+    "candidates": 10
+  },
+  "portfolio_analysis_public_address": {
+    "status": "PASS",
+    "ms": 1868,
+    "address": "51yZyDSnec4xnUv7XLRVYcDyV4x3wUtzrDcRaYbmQU5j",
+    "holdings": 45,
+    "referenceTotalUsd": 417641767.948,
+    "accessibleUsd": 10844740.313,
+    "unquotedReferenceUsd": 15682152.573,
+    "quoteGapUsd": 391114875.062,
+    "top": [
+      {
+        "symbol": "SOL",
+        "mint": "So11111111111111111111111111111111111111112",
+        "status": "quoted",
+        "flags": [
+          "wide_quote_gap",
+          "thin_liquidity",
+          "low_volume"
+        ],
+        "gapBps": 9750
+      },
+      {
+        "symbol": "TRUMP",
+        "mint": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        "status": "quoted",
+        "flags": [
+          "wide_quote_gap",
+          "thin_liquidity",
+          "low_volume",
+          "concentrated_holders",
+          "high_volatility"
+        ],
+        "gapBps": 9901
+      },
+      {
+        "symbol": "$WIF",
+        "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+        "status": "quoted",
+        "flags": [
+          "wide_quote_gap",
+          "thin_liquidity",
+          "low_volume"
+        ],
+        "gapBps": 9236
+      },
+      {
+        "symbol": "Bonk",
+        "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+        "status": "quoted",
+        "flags": [
+          "wide_quote_gap",
+          "thin_liquidity",
+          "low_volume"
+        ],
+        "gapBps": 9949
+      },
+      {
+        "symbol": "PENGU",
+        "mint": "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+        "status": "quoted",
+        "flags": [
+          "wide_quote_gap",
+          "thin_liquidity",
+          "low_volume",
+          "high_volatility"
+        ],
+        "gapBps": 9429
+      },
+      {
+        "symbol": "POPCAT",
+        "mint": "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+        "status": "unquoted",
+        "flags": [
+          "no_route",
+          "thin_liquidity",
+          "low_volume",
+          "high_volatility"
+        ],
+        "gapBps": null
+      },
+      {
+        "symbol": "ED5n…",
+        "mint": "ED5nyyWEzpPPiWimP8vYm7sD7TD3LAt3Q3gRTWHzPJBY",
+        "status": "unquoted",
+        "flags": [
+          "no_route"
+        ],
+        "gapBps": null
+      },
+      {
+        "symbol": "2qEH…",
+        "mint": "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump",
+        "status": "unquoted",
+        "flags": [
+          "no_route"
+        ],
+        "gapBps": null
+      }
+    ],
+    "provenance": [
+      {
+        "s": "helius",
+        "c": "live"
+      },
+      {
+        "s": "coingecko",
+        "c": "live"
+      },
+      {
+        "s": "coingecko",
+        "c": "cached"
+      },
+      {
+        "s": "coingecko",
+        "c": "live"
+      },
+      {
+        "s": "coingecko",
+        "c": "live"
+      },
+      {
+        "s": "coingecko",
+        "c": "live"
+      },
+      {
+        "s": "coingecko",
+        "c": "cached"
+      },
+      {
+        "s": "coingecko",
+        "c": "live"
+      },
+      {
+        "s": "coingecko",
+        "c": "live"
+      },
+      {
+        "s": "jupiter",
+        "c": "live"
+      }
+    ]
+  },
+  "jupiter_payment_simulation_nonbroadcast": {
+    "status": "PASS",
+    "ms": 588,
+    "note": "Simulation only. Public address used as simulated payer; nothing signed or sent.",
+    "requiredUsdc": "5",
+    "maxInputSol": "0.080851972",
+    "minOutUsdc": "5.057127",
+    "route": "1DEX → PancakeSwap",
+    "instructions": 9,
+    "programs": [
+      "ComputeBudget111111111111111111111111111111",
+      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+      "11111111111111111111111111111111",
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+    ],
+    "bytes": 811,
+    "lookupTables": 2,
+    "simulation": {
+      "ok": true,
+      "err": null,
+      "unitsConsumed": 175068
+    },
+    "balancesSeen": 44
+  },
+  "earn_market_read": {
+    "status": "PASS",
+    "ms": 1027,
+    "market": {
+      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "fToken": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+      "symbol": "USDC",
+      "supplyRateBps": 305,
+      "rewardsRateBps": 26,
+      "totalRateBps": 331,
+      "totalAssetsBase": "446023743162206",
+      "exchangeRateRaw": "1072607",
+      "withdrawableBase": "105109423746703",
+      "onChainVerified": true,
+      "fetchedAt": "2026-12-09T15:05:37.012Z",
+      "source": "jupiter-lend-api+sdk",
+      "note": "Rates are variable and are not guaranteed; withdrawal availability depends on protocol liquidity. Shares are raw units, not fiat. Not insured savings; stablecoin, smart-contract and borrower risks apply."
+    }
+  },
+  "privy_jwks": {
+    "status": "PASS",
+    "ms": 442,
+    "http": 200,
+    "keys": 2,
+    "alg": "ES256"
+  },
+  "coingeckoStats": {
+    "calls": 23,
+    "cacheHits": 4,
+    "rateLimited": 0,
+    "errors": 0
+  },
+  "jupiterGateStats": {
+    "requests": 7,
+    "retried429": 0,
+    "cacheHits": 0,
+    "waitedMs": 0
+  }
+}

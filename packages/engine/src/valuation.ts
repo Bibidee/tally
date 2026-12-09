@@ -1,4 +1,4 @@
-import { Decimal, valueMicroUsd, bpsDiff } from './money';
+import { Decimal, valueMicroUsd } from './money';
 
 /** Evidence CoinGecko supplies for one mint (all optional: unknown is never zero). */
 export interface CgEvidence {
@@ -62,7 +62,7 @@ export function valueHolding(h: Holding, now: Date, usdcMint: string): ValuedHol
   if (quoted === null) { flags.push('no_route'); why.push(h.quoteError ? `No executable route found for the full balance (${h.quoteError}).` : 'No executable route found for the full balance.'); }
   let gap: bigint | null = null; let gapBps: number | null = null;
   if (ref !== null && quoted !== null) {
-    gap = ref - quoted; gapBps = bpsDiff(ref, quoted);
+    gap = ref - quoted; gapBps = ref > 0n ? Number((gap * 10_000n) / ref) : 0; // share of reference value lost at this size
     if (ref > 0n && gap * 10_000n / ref > 300n) { flags.push('wide_quote_gap'); why.push(`Selling the whole balance returns ${(Number(gap * 10_000n / (ref || 1n)) / 100).toFixed(1)}% less than the reference value because pool depth is limited at this size.`); }
   }
   if (e.poolLiquidityUsd !== undefined && ref !== null && Number(ref) / 1e6 > e.poolLiquidityUsd * 0.02) {

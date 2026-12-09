@@ -45,6 +45,9 @@ describe('section 04 fixture (labeled fixture, not observation)', () => {
     expect(sum.unquotedReferenceMicroUsd).toBe(240_000_000n);
     expect(sum.quoteGapMicroUsd).toBe(290_000_000n); // SOL 2 + thin 288; the 240 unquoted is separate
   });
+  it('gap is expressed as a share of reference value (thin asset loses 82.3%)', () => {
+    const t = valued.find(v => v.mint === 'THIN')!; expect(t.gapBps).toBe(8228);
+  });
   it('unquoted asset is separate, flagged, and never zero-valued', () => {
     const d = valued.find(v => v.mint === 'DARK')!;
     expect(d.status).toBe('unquoted'); expect(d.flags).toContain('no_route'); expect(d.referenceMicroUsd).toBe(240_000_000n);
