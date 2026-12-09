@@ -8,8 +8,9 @@ import {
 } from '@tally/engine';
 import { Env, HttpError, nowIso, addSeconds, randomId, services, assertFlow, audit } from './lib';
 import { verifyEd25519 } from './auth';
+import { checkEligibility, paymentWarnings } from './risk';
 
-interface InvoiceRow { id: string; user_id: string; title: string; recipient: string; mint: string; mode: string; usdc_base: string | null; fiat_amount_minor: string | null; fiat_currency: string | null; reference: string; state: string; settled_signature: string | null; expires_at: string; cancelled_at: string | null; reserved_attempt_id: string | null }
+interface InvoiceRow { id: string; user_id: string; created_at: string; memo: string | null; title: string; recipient: string; mint: string; mode: string; usdc_base: string | null; fiat_amount_minor: string | null; fiat_currency: string | null; reference: string; state: string; settled_signature: string | null; expires_at: string; cancelled_at: string | null; reserved_attempt_id: string | null }
 
 /** Resolve the exact USDC requirement. Fiat-reference invoices are re-priced at quote time with a timestamped CoinGecko rate. */
 export async function resolveRequirement(env: Env, inv: InvoiceRow) {
@@ -34,8 +35,10 @@ export async function createPaymentQuote(env: Env, a: { invoiceId: string; payer
   if (usdcBase <= 0n || usdcBase > MAX_PAYMENT_USDC_BASE) throw new HttpError(422, 'AMOUNT_CAP', 'Amount is outside the permitted range for a single payment (max 10,000 USDC).');
   const { cg, jup, rpc } = services(env);
   let price, decimals, balance = 0n;
+  const [bals, solBal] = await Promise.all([rpc.tokenBalances(a.payer), rpc.solBalance(a.payer)]);
+  checkEligibility({ payer: a.payer, recipient: inv.recipient, inputMint: a.inputMint, usdcMint: MAINNET.usdc.mint, solLamports: solBal, restricted: bals.restricted });
   if (a.inputMint !== MAINNET.usdc.mint) {
-    const [prices, bals, solBal] = await Promise.all([cg.tokenPrices([a.inputMint]), rpc.tokenBalances(a.payer), rpc.solBalance(a.payer)]);
+    const prices = await cg.tokenPrices([a.inputMint]);
     const p = prices.data?.get(a.inputMint);
     if (!p) throw new HttpError(422, 'NO_REFERENCE_PRICE', 'CoinGecko has no price for this asset, so a safe conversion amount cannot be sized.');
     price = p.priceUsd;
@@ -56,7 +59,9 @@ export async function createPaymentQuote(env: Env, a: { invoiceId: string; payer
       .bind(attemptId, 'payment', inv.id, quoteId, a.payer, JSON.stringify(prep.spec, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)), prep.messageB64, digest, prep.blockhash, prep.lastValidBlockHeight, '[]', 'simulated', created, expires, created),
     env.DB.prepare("UPDATE invoices SET state='quoted', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(created, inv.id),
   ]);
-  return { intentId: attemptId, unsignedTransaction: prep.unsignedTxB64, expiresAt: expires, requiredUsdcBase: usdcBase.toString(), fx, disclosure: prep.disclosure, simulation: prep.simulation,
+  const warnings = await paymentWarnings(env, { invoice: inv, payer: a.payer, usdcBase, ataRentLamportsEst: prep.disclosure.ataRentLamportsEst });
+  await audit(env, null, 'quote.created', attemptId, { warnings: warnings.map(w => w.code) });
+  return { intentId: attemptId, unsignedTransaction: prep.unsignedTxB64, expiresAt: expires, requiredUsdcBase: usdcBase.toString(), fx, disclosure: prep.disclosure, simulation: prep.simulation, warnings,
     notice: 'Simulation does not guarantee execution. Fees are paid by you; TALLY does not sponsor transactions. The amount is enforced on-chain: the transaction fails atomically if the minimum output is not met.' };
 }
 

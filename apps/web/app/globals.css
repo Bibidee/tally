@@ -416,3 +416,8 @@ footer.site .logo{color:#fff;font-size:1.5rem}
 .f-marks{letter-spacing:.3em;color:var(--amber)}
 @media (max-width:860px){.f-top{grid-template-columns:1fr;gap:1.8rem}.f-links{grid-template-columns:1fr 1fr}.f-links>div:last-child{grid-column:1/-1}footer.site{padding-bottom:7.5rem;margin-top:2.5rem}.f-card{border-radius:22px}.f-bar{flex-direction:column}.f-marks{display:none}}
 @media (max-width:860px){main{padding-bottom:1.2rem!important}main.wide{padding-bottom:1rem!important}}
+
+/* ===== review warnings, acknowledgement, recovery ===== */
+.ackrow{display:flex;gap:.7rem;align-items:flex-start;margin:.8rem 0;padding:.8rem .9rem;border:1.5px solid var(--ink);border-radius:12px;background:var(--sand);font-weight:500;cursor:pointer}
+.ackrow input{width:22px;height:22px;min-height:22px;margin-top:.1rem;accent-color:var(--ink)}
+.recover{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin-top:.7rem;padding:.75rem .9rem;border:1.5px dashed var(--ink);border-radius:12px;background:#fff}

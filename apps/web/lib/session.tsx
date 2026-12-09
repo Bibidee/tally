@@ -4,6 +4,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import { useWallets, useSignTransaction } from '@privy-io/react-auth/solana';
 import { api, ApiError } from './api';
 import { b64ToBytes, bytesToB64 } from './format';
+import { pickSigningWallet, SignerError } from './wallet';
 
 interface Ctx {
   ready: boolean; authenticated: boolean; email: string | null; addresses: string[]; address: string | null; setAddress: (a: string) => void;
@@ -45,8 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => { await privyLogout(); setAddresses([]); }, [privyLogout]);
 
   const signAndSubmit: Ctx['signAndSubmit'] = useCallback(async (intentId, unsignedB64) => {
-    const w = wallets.find(x => x.address === address) ?? wallets[0];
-    if (!w) throw new ApiError(0, 'NO_WALLET', 'No connected wallet can sign. Sign in again or connect a wallet.');
+    let w; try { w = pickSigningWallet(wallets, address); } catch (e) { if (e instanceof SignerError) throw new ApiError(0, e.code, e.message); throw e; }
     const { signedTransaction } = await signTransaction({ transaction: b64ToBytes(unsignedB64), wallet: w, chain: 'solana:mainnet' });
     return api('/v1/transactions/submit', { method: 'POST', body: { intentId, signedTransaction: bytesToB64(signedTransaction) } });
   }, [wallets, address, signTransaction]);

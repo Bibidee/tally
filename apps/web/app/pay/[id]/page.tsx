@@ -1,7 +1,7 @@
 'use client';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
 import { Banner, Spinner, errMsg, useLoad } from '@/components/ui';
@@ -14,7 +14,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   const inv = useLoad<any>(() => api(`/v1/pay/${id}`), [id]);
   const wal = useLoad<any>(() => (s.authenticated && s.address ? api(`/v1/wallet/${s.address}?currency=${s.currency}`) : Promise.resolve(null)), [s.authenticated, s.address, s.currency]);
   const [mint, setMint] = useState(USDC); const [quote, setQuote] = useState<any>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const [tx, setTx] = useState<any>(null); const [qr, setQr] = useState(''); const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [code, setCode] = useState<string | null>(null); const [ack, setAck] = useState(false); const [tx, setTx] = useState<any>(null); const [qr, setQr] = useState(''); const poll = useRef<ReturnType<typeof setInterval> | null>(null);
   const i = inv.data;
   useEffect(() => { if (typeof window !== 'undefined') QRCode.toDataURL(location.href, { margin: 1, width: 192 }).then(setQr).catch(() => undefined); }, [id]);
   useEffect(() => () => { if (poll.current) clearInterval(poll.current); }, []);
@@ -24,14 +24,30 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
     tick(); if (poll.current) clearInterval(poll.current); poll.current = setInterval(tick, 3000);
   }, [inv]);
 
-  async function getQuote() { setErr(null); setBusy(true); setQuote(null); try { setQuote(await api('/v1/quotes', { method: 'POST', body: { invoiceId: id, payer: s.address, inputMint: mint, slippageBps: 50 } })); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } }
+  async function getQuote() { setErr(null); setCode(null); setAck(false); setBusy(true); setQuote(null); try { setQuote(await api('/v1/quotes', { method: 'POST', body: { invoiceId: id, payer: s.address, inputMint: mint, slippageBps: 50 } })); } catch (e) { setErr(errMsg(e)); setCode(e instanceof ApiError ? e.code : null); } finally { setBusy(false); } }
   async function confirm() {
     if (!quote) return; setErr(null); setBusy(true);
     try { const r = await s.signAndSubmit(quote.intentId, quote.unsignedTransaction); setQuote(null); watch(r.id); }
-    catch (e) { const m = errMsg(e); setErr(/reject|declin|cancel|denied/i.test(m) ? 'Signing was cancelled. Nothing was sent and you were not charged.' : m); }
+    catch (e) {
+      const m = errMsg(e); const c = e instanceof ApiError ? e.code : null; setCode(c);
+      // An unknown outcome (network drop or 5xx while submitting) may have landed: never invite a second payment, check the attempt instead.
+      if (!(e instanceof ApiError) || e.status >= 500) { if (!/reject|declin|cancel|denied/i.test(m)) { setQuote(null); setErr('We could not confirm whether your payment was sent. Do not pay again: checking its status now.'); watch(quote.intentId); return; } }
+      setErr(/reject|declin|cancel|denied/i.test(m) ? 'Signing was cancelled. Nothing was sent and you were not charged.' : m);
+    }
     finally { setBusy(false); }
   }
 
+  const RECOVER: Record<string, { text: string; action?: 'quote' | 'status' | 'asset' }> = {
+    INTENT_EXPIRED: { text: 'That quote expired before it was signed. Nothing was sent and no fee was charged.', action: 'quote' },
+    BLOCKHASH_EXPIRED: { text: 'The network window for this quote closed. Nothing was sent.', action: 'quote' },
+    EXPIRED: { text: 'This request has expired. Ask the sender for a new one.' }, CANCELLED: { text: 'The sender cancelled this request. Nothing was sent.' },
+    ALREADY_PAID: { text: 'This request is already paid, so a second payment was blocked.' }, PAYMENT_IN_FLIGHT: { text: 'A payment for this request is already being verified. Do not pay again.', action: 'status' },
+    SIMULATION_FAILED: { text: 'This asset could not cover the payment. Try another asset.', action: 'asset' }, INSUFFICIENT_FUNDS: { text: 'This asset is not enough on its own. Try another asset.', action: 'asset' },
+    NO_SOL_FOR_FEES: { text: 'Add about 0.01 SOL to your wallet for network fees, then try again.' }, NO_ROUTE: { text: 'No safe conversion route right now. Try again shortly or pay with USDC.', action: 'quote' },
+    EFFECTS_MISMATCH: { text: 'The prepared payment did not pass our safety check, so it was not offered for signing. Try again or use another asset.', action: 'quote' }, SELF_PAYMENT: { text: 'You are the recipient of this request.' },
+  };
+  const rec = code ? RECOVER[code] : undefined;
+  const needAck = !!quote?.warnings?.some((w: any) => w.ack);
   if (inv.loading && !i) return <Spinner label="Loading payment request" />;
   if (inv.err || !i) return <><h1>Payment request</h1><Banner kind="bad">{inv.err ?? 'Payment request not found.'}</Banner></>;
   const settled = ['confirmed', 'finalized'].includes(i.state); const open = ['pending', 'quoted'].includes(i.state);
@@ -54,7 +70,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
           <fieldset style={{ border: 0, padding: 0 }}><legend className="sr" style={{ position: 'absolute', left: -999 }}>Asset to pay with</legend>
             {options.map(o => <label key={o.mint} style={{ display: 'flex', gap: '.6rem', alignItems: 'center', fontWeight: 500 }}><input type="radio" name="asset" style={{ width: 20, minHeight: 20 }} checked={mint === o.mint} onChange={() => { setMint(o.mint); setQuote(null); }} /> <span><strong>{o.symbol}</strong> · balance {baseToDisplay(o.balanceBase, o.decimals)}{o.quotedMicroUsd ? ` (≈ ${microUsdToDisplay(o.quotedMicroUsd)} accessible)` : ''}</span></label>)}</fieldset>
           <div className="row actions" style={{ marginTop: '.8rem' }}><button className="btn" onClick={getQuote} disabled={busy}>{busy && !quote ? 'Preparing…' : 'Review payment'}</button></div>
-          {err && <Banner kind="bad">{err}</Banner>}</div>)}
+          {err && <Banner kind="bad">{err}</Banner>}{rec && <div className="recover"><span>{rec.text}</span>{rec.action === 'quote' && <button className="btn sm" onClick={getQuote} disabled={busy}>Get a fresh quote</button>}{rec.action === 'status' && <button className="btn sm" onClick={() => inv.reload()}>Check status</button>}{rec.action === 'asset' && <span className="small muted">Pick a different asset above.</span>}</div>}</div>)}
       {quote && d && (<div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Review before you sign</h2>
         <dl className="kv"><dt>Recipient gets</dt><dd><strong>{baseToDisplay(quote.requiredUsdcBase, 6, 6)} USDC</strong> (exact)</dd>
           <dt>You pay at most</dt><dd><strong>{d.inputMint === USDC ? baseToDisplay(d.maxInputBase, 6, 6) + ' USDC' : baseToDisplay(d.maxInputBase, options.find(o => o.mint === d.inputMint)?.decimals ?? 9, 6) + ' ' + (options.find(o => o.mint === d.inputMint)?.symbol ?? '')}</strong></dd>
@@ -62,8 +78,10 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
           <dt>Slippage protection</dt><dd>{d.slippageBps / 100}%, enforced on-chain</dd><dt>Network fee (est.)</dt><dd>{(d.networkFeeLamportsEst / 1e9).toFixed(6)} SOL</dd>
           {d.ataRentLamportsEst > 0 && <><dt>Account rent (est.)</dt><dd>{(d.ataRentLamportsEst / 1e9).toFixed(6)} SOL</dd></>}
           {BigInt(d.excessUsdcBase) > 0n && <><dt>Possible extra USDC to recipient</dt><dd>up to {baseToDisplay(d.excessUsdcBase, 6, 6)}</dd></>}</dl>
+        {(quote.warnings ?? []).map((w: any) => <div key={w.code} className={`banner ${w.severity === 'info' ? 'info' : 'warn'}`} role="alert"><strong>{w.title}.</strong> {w.body}</div>)}
+        {needAck && <label className="ackrow"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> <span>I have checked the recipient and amount, and I understand a Solana payment cannot be reversed.</span></label>}
         <Banner kind="info">{quote.notice} Quote valid until {new Date(quote.expiresAt).toLocaleTimeString()}.</Banner>
-        <div className="row actions"><button className="btn" onClick={confirm} disabled={busy}>{busy ? 'Waiting for your wallet…' : 'Sign and pay'}</button><button className="btn secondary" onClick={() => setQuote(null)} disabled={busy}>Cancel</button></div>
+        <div className="row actions"><button className="btn" onClick={confirm} disabled={busy || (needAck && !ack)}>{busy ? 'Waiting for your wallet…' : 'Sign and pay'}</button><button className="btn secondary" onClick={() => setQuote(null)} disabled={busy}>Cancel</button></div>
         {err && <Banner kind="bad">{err}</Banner>}</div>)}</>)}
     {tx && <div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Payment status</h2><p><span className={`badge ${['confirmed', 'finalized'].includes(tx.state) ? 'ok' : ['failed', 'expired', 'exception'].includes(tx.state) ? 'bad' : 'warn'}`}>{tx.state}</span> {tx.meaning}</p>
       {tx.signature && <p className="small">Signature <span className="mono">{tx.signature}</span> · <a href={tx.explorer} target="_blank" rel="noreferrer">Solscan</a></p>}

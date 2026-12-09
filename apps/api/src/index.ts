@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PublicKey } from '@solana/web3.js';
 import { BillInput, InvoiceInput, QuoteRequest, SubmitRequest, EarnIntentRequest, MAINNET, COINGECKO_ATTRIBUTION, SOL_FEE_RESERVE_LAMPORTS, base58 } from '@tally/contracts';
 import { analysePortfolio, readUsdcMarket, readPosition } from '@tally/adapters';
+import { enforceInvoiceCreation } from './risk';
 import { planCoverage, fiatMinorToMicroUsdUp, microUsdToFiatMinor, TxRejected, earmarkValuesMicroUsd, type PlanBill, type EarmarkRow, type MintCapacity } from '@tally/engine';
 import { Env, HttpError, allowedOrigins, assertFlow, audit, json, nowIso, addSeconds, randomId, randomReference, rateLimit, services } from './lib';
 import { authenticate, requireAuth, syncPrivyWallets, createChallenge, verifyChallenge, type Principal } from './auth';
@@ -146,9 +147,10 @@ app.post('/v1/invoices', async c => { const p = await requireAuth(c.env, c.req.r
   if (b.mode === 'usdc_fixed' && !b.usdcBase) throw new HttpError(400, 'BAD_REQUEST', 'usdcBase is required for fixed USDC requests.');
   if (b.mode === 'fiat_reference' && (!b.fiatAmountMinor || !b.fiatCurrency)) throw new HttpError(400, 'BAD_REQUEST', 'fiatAmountMinor and fiatCurrency are required for reference-currency requests.');
   if (b.usdcBase && (BigInt(b.usdcBase) <= 0n || BigInt(b.usdcBase) > 10_000_000_000n)) throw new HttpError(400, 'AMOUNT_CAP', 'Amount outside the permitted range.');
+  const clean = await enforceInvoiceCreation(c.env, p.id, { title: b.title, memo: b.memo, usdcBase: b.usdcBase, expiresInSeconds: b.expiresInSeconds });
   const id = randomId(24); const t = nowIso();
   await c.env.DB.prepare('INSERT INTO invoices (id, user_id, title, memo, recipient, mint, mode, usdc_base, fiat_amount_minor, fiat_currency, reference, expires_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, p.id, b.title, b.memo ?? null, b.recipient, MAINNET.usdc.mint, b.mode, b.usdcBase ?? null, b.fiatAmountMinor ?? null, b.fiatCurrency ?? null, randomReference(), addSeconds(b.expiresInSeconds), t, t).run();
+    .bind(id, p.id, clean.title, clean.memo, b.recipient, MAINNET.usdc.mint, b.mode, b.usdcBase ?? null, b.fiatAmountMinor ?? null, b.fiatCurrency ?? null, randomReference(), addSeconds(b.expiresInSeconds), t, t).run();
   await audit(c.env, p.id, 'invoice.created', id); return c.json({ id, url: `${c.env.APP_URL}/pay/${id}` }, 201); });
 app.get('/v1/invoices', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM invoices WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(p.id).all(); return c.json({ invoices: r.results.map(invoiceOut) }); });
 app.get('/v1/invoices/:id', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM invoices WHERE id=? AND user_id=?').bind(c.req.param('id'), p.id).first<any>(); if (!r) throw new HttpError(404, 'NOT_FOUND', 'Not found.');

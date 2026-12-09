@@ -10,7 +10,7 @@ export default function Providers({ children }: { children: ReactNode }) {
   return (
     <PrivyProvider appId={APP_ID} config={{
       loginMethods: ['email', 'wallet'],
-      appearance: { theme: 'light', accentColor: '#14532d', walletChainType: 'solana-only', showWalletLoginFirst: false },
+      appearance: { theme: 'light', accentColor: '#0D1B3E', walletChainType: 'solana-only', showWalletLoginFirst: false },
       embeddedWallets: { solana: { createOnLogin: 'users-without-wallets' }, ethereum: { createOnLogin: 'off' } },
       externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
     }}>
