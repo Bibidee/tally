@@ -1,0 +1,17 @@
+name: ci
+on: { push: { branches: [main, 'claude/**'] }, pull_request: {} }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --legacy-peer-deps
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx wrangler deploy --dry-run --outdir /tmp/wk
+        working-directory: apps/api
+      - run: npm -w @tally/web run build
+        env: { NEXT_PUBLIC_PRIVY_APP_ID: ci-placeholder, NEXT_PUBLIC_API_URL: 'http://localhost:8787' }
+  # Live and fork suites need provider secrets and Surfpool; run them manually (`npm run test:live`, `npm run test:fork`).

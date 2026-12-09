@@ -16,13 +16,15 @@
     "dev:web": "npm -w @tally/web run dev",
     "validate:providers": "tsx scripts/validate-providers.ts",
     "test:live": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 vitest run --config vitest.live.config.ts",
-    "test:fork": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 vitest run --config vitest.fork.config.ts"
+    "test:fork": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 vitest run --config vitest.fork.config.ts",
+    "test:e2e": "node tests/e2e/responsive.e2e.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",
     "vitest": "3.2.4",
     "tsx": "4.20.3",
-    "@types/node": "22.15.0"
+    "@types/node": "22.15.0",
+    "playwright": "1.63.0"
   },
   "dependencies": {
     "@solana/kit": "^8.6.0"

@@ -1,0 +1,14 @@
+# Copy to a LOCAL, git-ignored file. Never commit real values.
+# Server-side only (Cloudflare Worker secrets / apps/api/.dev.vars):
+COINGECKO_API_KEY=
+JUPITER_API_KEY=
+HELIUS_API_KEY=
+PRIVY_APP_SECRET=
+# Public identifiers (safe in the browser):
+PRIVY_APP_ID=
+# Web (Vercel) — the ONLY two variables the frontend may receive:
+NEXT_PUBLIC_PRIVY_APP_ID=
+NEXT_PUBLIC_API_URL=
+# Optional operational controls (Worker vars):
+# JUPITER_DEXES=Raydium CLMM,Whirlpool,Meteora DLMM   # venue allowlist; used for deterministic fork tests
+# MAINNET_RPC_URL=http://127.0.0.1:8899               # point the API at a Surfpool fork (tests only)
