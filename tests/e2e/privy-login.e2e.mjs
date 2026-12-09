@@ -1,5 +1,5 @@
 // Automated Privy sign-in on the live app using a Privy TEST ACCOUNT (fixed email + code, no inbox needed).
-// Enable once in the Privy dashboard: Login methods > Email > Test accounts. Then:
+// Enable once in the Privy dashboard: User management > Authentication > Advanced > Enable test accounts (https://docs.privy.io/recipes/using-test-accounts). Then:
 //   TALLY_TEST_EMAIL=test-xxxx@privy.io TALLY_TEST_OTP=123456 WEB_URL=https://the-tally-app.vercel.app node tests/e2e/privy-login.e2e.mjs
 // Checks: modal opens, email + code accepted, signed-in UI replaces the gate, an authenticated call to the Worker succeeds,
 // the embedded Solana wallet address is shown. It never signs or sends a payment.
