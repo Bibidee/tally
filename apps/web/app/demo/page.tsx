@@ -8,7 +8,7 @@ const M = 1_000_000;
 const SAMPLE: any = {
   address: 'DemoSampleWallet1111111111111111111111111111', asOf: '2026-01-01T12:00:00Z', currency: 'usd', fiatPerUsd: { rate: '1', updatedAt: '2026-01-01T12:00:00Z' },
   summary: { referenceTotalMicroUsd: String(1240 * M), accessibleMicroUsd: String(968.4 * M), quoteGapMicroUsd: String(271.6 * M), unquotedReferenceMicroUsd: '0', unpricedCount: 0, feeReserveMicroUsd: '0', referenceTotalFiatMinor: '124000', accessibleFiatMinor: '96840', quoteGapFiatMinor: '27160' },
-  feeReserveOk: true, restricted: [], provenance: [],
+  feeReserveOk: true, restricted: [], provenance: [{source:'coingecko',confidence:'live',fetchedAt:new Date(Date.now()-40000).toISOString()},{source:'jupiter',confidence:'live',fetchedAt:new Date(Date.now()-12000).toISOString()},{source:'helius',confidence:'cached',fetchedAt:new Date(Date.now()-90000).toISOString()},{source:'coingecko',confidence:'live',fetchedAt:new Date().toISOString()}],
   holdings: [
     { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', decimals: 9, balanceBase: '4200000000', referenceMicroUsd: String(630 * M), quotedMicroUsd: String(618 * M), status: 'quoted', flags: [], explanation: ['Deep liquidity: a quote is available close to the market price.'], evidence: { poolLiquidityUsd: 6935965040, volume24hUsd: 177312388, top10HolderPct: 18.2, rangeBps7d: 620, change24hPct: 1.35 } },
     { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', symbol: 'USDC', decimals: 6, balanceBase: String(240 * M), referenceMicroUsd: String(240 * M), quotedMicroUsd: String(240 * M), status: 'direct', flags: [], explanation: [] },

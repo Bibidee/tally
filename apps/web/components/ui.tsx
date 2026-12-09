@@ -27,3 +27,20 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 export const Avatar = ({ sym }: { sym: string }) => { const hue = [...String(sym)].reduce((a, c) => a + c.charCodeAt(0), 0) % 5; return <span className={`avatar h${hue}`} aria-hidden>{String(sym).slice(0, 2).toUpperCase()}</span>; };
+
+const SRC: Record<string, [string, string]> = { coingecko: ['CoinGecko', 'Prices, liquidity, holders'], jupiter: ['Jupiter', 'Live swap quotes'], helius: ['Helius', 'On-chain balances'] };
+/** Data-source health strip: one card per source, de-duplicated, with a live dot. */
+export function Sources({ items, dark = false }: { items: { source: string; confidence: string; fetchedAt?: string | null }[]; dark?: boolean }) {
+  const seen = new Map<string, { source: string; confidence: string; fetchedAt?: string | null }>();
+  for (const it of items ?? []) { const k = String(it.source).toLowerCase(); if (!seen.has(k)) seen.set(k, it); }
+  const list = [...seen.values()]; if (list.length === 0) return null;
+  return (<div className={`sources ${dark ? 'on-dark' : ''}`} aria-label="Data sources">
+    <span className="sources-k">Data sources</span>
+    <ul>{list.map(it => { const k = String(it.source).toLowerCase(); const [name, role] = SRC[k] ?? [it.source.charAt(0).toUpperCase() + it.source.slice(1), 'Data']; const c = ['live', 'cached', 'stale'].includes(it.confidence) ? it.confidence : 'live';
+      return (<li key={k} className={`src ${c}`} title={it.fetchedAt ? `As of ${it.fetchedAt}` : undefined}><span className="pulse" aria-hidden /><div><b>{name}</b><small>{role}</small></div><em>{c}{it.fetchedAt ? `, ${ago(it.fetchedAt)}` : ''}</em></li>); })}</ul></div>);
+}
+
+/** Friendly empty state with an illustrated badge and optional actions. */
+export function Empty({ icon = '✦', title, body, children }: { icon?: string; title: string; body: string; children?: ReactNode }) {
+  return (<div className="empty"><div className="empty-art" aria-hidden><span>{icon}</span><i /><i /><i /></div><h3>{title}</h3><p>{body}</p>{children && <div className="row actions" style={{ justifyContent: 'center' }}>{children}</div>}</div>);
+}

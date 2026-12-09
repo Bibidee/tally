@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { useSession } from '@/lib/session';
 import { CURRENCIES, baseToDisplay, fiat, parseMinor, parseUnits, short } from '@/lib/format';
-import { Banner, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Empty, Banner, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
 
 const TONE: Record<string, string> = { confirmed: 'ok', finalized: 'ok', pending: 'warn', quoted: 'warn', submitted: 'warn', exception: 'bad', expired: '', cancelled: '' };
 function Share({ url }: { url: string }) { const [q, setQ] = useState(''); useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 176 }).then(setQ).catch(() => undefined); }, [url]);
@@ -32,7 +32,7 @@ function Inner() {
       {msg && <Banner kind="bad">{msg}</Banner>}<div className="row actions" style={{ marginTop: '.7rem' }}><button className="btn" type="submit">Create request</button></div></form>
     {made && <div className="card made"><span className="stamp-ok">✓ Created</span><h2 style={{ marginTop: 0 }}>Request created</h2><p className="muted small">Share the link or let the payer scan the code.</p><Share url={made} /></div>}
     <h2>Your requests</h2>{list.loading && !list.data && <Spinner />}{list.err && <Banner kind="bad">{list.err}</Banner>}
-    {list.data?.invoices.length === 0 && <p className="muted">No requests yet.</p>}
+    {list.data?.invoices.length === 0 && <Empty icon="↓" title="No requests yet" body="Create your first USDC request above. You get a link and a QR code to share." />}
     {list.data?.invoices.map((i: any) => <article className={`asset ${TONE[i.state] ?? ''} bill`} key={i.id}><div className="row between"><div><strong>{i.title}</strong><div className="small muted">{i.mode === 'usdc_fixed' ? `${baseToDisplay(i.usdcBase, 6, 6)} USDC` : fiat(i.fiatAmountMinor, i.fiatCurrency) + ' (reference)'}</div></div><span className={`badge withdot ${TONE[i.state] ?? ''}`}>{i.state}</span></div>
       <div className="row actions" style={{ marginTop: '.5rem' }}><button className="btn sm secondary" onClick={() => (open === i.id ? setOpen(null) : view(i.id))} aria-expanded={open === i.id}>{open === i.id ? 'Hide' : 'Details & QR'}</button>{['pending', 'quoted'].includes(i.state) && <button className="btn sm secondary" onClick={() => cancel(i.id)}>Cancel</button>}</div>
       {open === i.id && (!detail ? <Spinner label="Checking the chain" /> : <div style={{ marginTop: '.9rem' }}><Share url={`${location.origin}/pay/${i.id}`} />

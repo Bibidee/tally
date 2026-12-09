@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { fiat, microUsdToDisplay, ago } from '@/lib/format';
-import { Banner, Confidence, SignInGate, Spinner, useLoad } from '@/components/ui';
+import { Banner, SignInGate, Sources, Spinner, useLoad } from '@/components/ui';
 
 function Inner() {
   const s = useSession(); const { data, err, loading, reload } = useLoad<any>(() => s.call(`/v1/home?currency=${s.currency}`), [s.currency, s.address]);
@@ -10,7 +10,7 @@ function Inner() {
   return (<><h1>Home</h1>{loading && !data && <Spinner label="Checking your money" />}{err && <Banner kind="bad">{err}</Banner>}
     {data && (<>
       <div className="card stat inverse"><div className="muted small">Spendable as USDC today</div><div className="big">{fiat(data.accessibleFiatMinor, s.currency)}</div>
-        {v && <p className="small muted">Market reference {fiat(v.summary.referenceTotalFiatMinor, s.currency)} · {v.provenance.slice(0, 3).map((p: any, i: number) => <Confidence key={i} c={p.confidence} label={p.source} at={p.fetchedAt} />)}</p>}</div>
+        {v && <p className="small muted">Market reference {fiat(v.summary.referenceTotalFiatMinor, s.currency)}</p>}{v && <Sources dark items={v.provenance} />}</div>
       <div className="quick">
         <Link className="q" href="/pay"><span className="qi">→</span><b>Pay</b><small>Can I afford it?</small></Link>
         <Link className="q" href="/get-paid"><span className="qi">↓</span><b>Get Paid</b><small>New request</small></Link>

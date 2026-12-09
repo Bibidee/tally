@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useSession } from '@/lib/session';
 import { CURRENCIES, fiat, parseMinor } from '@/lib/format';
-import { Banner, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Empty, Banner, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
 
 const TONE: Record<string, string> = { covered: 'ok', tight: 'warn', at_risk: 'bad', unknown: '', paid: '' };
 const LABEL: Record<string, string> = { covered: 'Covered', tight: 'Tight', at_risk: 'At risk', unknown: 'Unknown', paid: 'Paid' };
@@ -20,7 +20,7 @@ function Inner() {
     {p && <><div className="card"><h2 style={{ marginTop: 0 }}>{p.headline}</h2>{p.dataKnown && <p className="small muted">Spendable {fiat(data.accessibleFiatMinor, data.currency)} · left after bills {fiat(p.availableAfterBillsMinor, data.currency)}</p>}
       {!p.dataKnown && <Banner kind="warn">Coverage can’t be calculated while market data is unavailable. Unknown is not zero.</Banner>}</div>
       <div className="assets">
-        {p.bills.length === 0 && <div className="card muted">No bills yet. Add your first below.</div>}
+        {p.bills.length === 0 && <Empty icon="▦" title="No bills yet" body="Add rent, data, school fees or anything you pay regularly and see which ones your spendable money covers." />}
         {p.bills.map((b: any) => (<article className={`asset ${TONE[b.status] || ''} bill`} key={b.id}>
           <div className="a-top"><span className="avatar h0" aria-hidden>{String(b.title).slice(0, 1).toUpperCase()}</span><div className="a-id"><strong>{b.title}</strong><span className="small muted">Due {b.dueDate}</span></div>
             <div className="a-bal"><span className="small muted">Amount</span><b>{fiat(b.amountMinor, data.currency)}</b></div><span className={`badge withdot ${TONE[b.status]}`}>{LABEL[b.status]}</span></div>

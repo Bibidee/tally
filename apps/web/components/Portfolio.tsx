@@ -1,6 +1,6 @@
 'use client';
 import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
-import { Confidence } from './ui';
+import { Empty, Sources } from './ui';
 
 const FLAG: Record<string, string> = { no_reference_price: 'No CoinGecko price', no_route: 'No swap route found', thin_liquidity: 'Thin liquidity', wide_quote_gap: 'Wide gap vs. market price', concentrated_holders: 'Concentrated holders', high_volatility: 'Volatile this week', stale_price: 'Price is stale', low_volume: 'Low trading volume' };
 const STATUS: Record<string, [string, string]> = { quoted: ['ok', 'Convertible'], direct: ['ok', 'Already USDC'], unquoted: ['warn', 'Reference only'], unpriced: ['bad', 'Unpriced'], dust: ['', 'Dust'] };
@@ -19,7 +19,7 @@ export default function Portfolio({ v, cur }: { v: any; cur: string }) {
     {s.unpricedCount > 0 && <div className="banner warn">{s.unpricedCount} asset(s) have no CoinGecko price and are not valued.</div>}
     {!v.feeReserveOk && <div className="banner warn">This wallet holds less SOL than the network-fee reserve (0.005 SOL). Some payments may not be possible until it is topped up.</div>}
     <div className="assets" aria-label="Holdings with reference value, accessible value and risk">
-      {v.holdings.length === 0 && <div className="card muted">No token balances found for this address.</div>}
+      {v.holdings.length === 0 && <Empty icon="◎" title="No token balances yet" body="Send a little SOL or USDC to this wallet and it will show up here with its real, accessible value." />}
       {v.holdings.map((h: any) => { const [k, l] = STATUS[h.status] ?? ['', h.status]; const ev = h.evidence;
         const ref = h.referenceMicroUsd === null ? null : Number(h.referenceMicroUsd); const q = h.quotedMicroUsd === null ? null : Number(h.quotedMicroUsd);
         const pct = ref && q !== null ? Math.max(2, Math.min(100, Math.round((q / ref) * 100))) : q === null ? 0 : 100;
@@ -52,7 +52,7 @@ export default function Portfolio({ v, cur }: { v: any; cur: string }) {
         </article>); })}
     </div>
     {v.restricted?.length > 0 && <p className="small muted">{v.restricted.length} token account(s) with Token-2022 transfer restrictions are excluded because TALLY cannot safely swap or transfer them.</p>}
-    <p className="small">Data confidence: {v.provenance.map((p: any, i: number) => <span key={i} style={{ marginRight: 6 }}><Confidence c={p.confidence} at={p.fetchedAt} label={`${p.source}`} /></span>)}</p>
+    <Sources items={v.provenance} />
     <p className="cg">Prices, liquidity and holder data by CoinGecko. Quotes by Jupiter. Balances by Helius. Wallet as of {new Date(v.asOf).toLocaleTimeString()}.</p>
   </>);
 }
