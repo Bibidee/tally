@@ -20,10 +20,10 @@ export function CountUp({ to, prefix = '', decimals = 2, ms = 1400 }: { to: numb
 }
 
 /** Browser-window frame for product screenshots. */
-export function Frame({ src, alt, w, h, label = 'tally.app', priority }: { src: string; alt: string; w: number; h: number; label?: string; priority?: boolean }) {
+export function Frame({ src, alt, w, h, label = 'tally.app', priority, pins }: { src: string; alt: string; w: number; h: number; label?: string; priority?: boolean; pins?: { x: number; y: number; t: string }[] }) {
   return (<figure className="frame"><div className="bar"><i /><i /><i /><span>{label}</span></div>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src={src} alt={alt} width={w} height={h} loading={priority ? 'eager' : 'lazy'} decoding="async" /><figcaption>Sample data for illustration</figcaption></figure>);
+    <div className="shot"><img src={src} alt={alt} width={w} height={h} loading={priority ? 'eager' : 'lazy'} decoding="async" />{pins?.map((p, i) => <span key={i} className="pin" style={{ left: `${p.x}%`, top: `${p.y}%`, '--pd': `${600 + i * 250}ms` } as CSSProperties}><b>{i + 1}</b><em>{p.t}</em></span>)}</div><figcaption>Sample data for illustration</figcaption></figure>);
 }
 
 /** Scroll-driven walkthrough: the sticky screenshot changes as each step enters the middle of the viewport. */
