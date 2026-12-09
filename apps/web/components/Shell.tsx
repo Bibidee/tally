@@ -5,10 +5,11 @@ import type { ReactNode } from 'react';
 import { useSession } from '@/lib/session';
 import { CURRENCIES, short } from '@/lib/format';
 import Logo from './Logo';
-import MobileNav from './MobileNav';
+import MobileNav, { ICON } from './MobileNav';
 import { useEffect } from 'react';
 
 const NAV = [['/home', 'Home'], ['/money', 'My Money'], ['/pay', 'Pay'], ['/plan', 'Plan'], ['/get-paid', 'Get Paid'], ['/earn', 'Earn'], ['/activity', 'Activity']] as const;
+const NAVICON: Record<string, keyof typeof ICON> = { '/home': 'home', '/money': 'money', '/pay': 'pay', '/plan': 'plan', '/get-paid': 'paid', '/earn': 'earn', '/activity': 'activity' };
 
 export default function Shell({ children }: { children: ReactNode }) {
   const path = usePathname(); const s = useSession(); const landing = path === '/';
@@ -20,7 +21,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   return (<>
     <header className="top">
       <Link href="/" className="logo" aria-label="TALLY home"><Logo />Tally</Link>
-      <nav className="main" aria-label="Primary">{NAV.map(([h, l]) => <Link key={h} href={h} aria-current={cur(h)}>{l}</Link>)}</nav>
+      <nav className="main" aria-label="Primary">{NAV.map(([h, l]) => <Link key={h} href={h} aria-current={cur(h)}><span className="ni" aria-hidden>{ICON[NAVICON[h]]}</span>{l}</Link>)}</nav>
       <span className="spacer" />
       <span className="livepill"><span className="dot" aria-hidden />Live on Solana</span>
       <label style={{ margin: 0 }}><span className="sr">Display currency</span>

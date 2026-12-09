@@ -48,7 +48,7 @@ export default function Landing() {
       <Reveal><span className="eyebrow">The product</span>
       <h2 id="h-see">See the gap, not just the price.</h2>
       <p className="sub">This is the real My Money screen, shown with a sample wallet. Reference value, accessible value, and the CoinGecko evidence behind every gap: pool liquidity, volume, holder concentration and volatility.</p></Reveal>
-      <Reveal delay={120} className="showcase"><Frame src="/shots/money.webp" alt="TALLY My Money screen: reference value, accessible value and gap, with a table of holdings and their status" w={1650} h={1140} priority pins={[{ x: 31, y: 8, t: 'CoinGecko reference price' }, { x: 63, y: 8, t: 'Live Jupiter quote' }, { x: 94, y: 8, t: 'The gap, in plain numbers' }, { x: 75, y: 62, t: 'Why: liquidity, volume, holders, volatility' }]} /></Reveal>
+      <Reveal delay={120} className="showcase"><Frame src="/shots/money.webp" alt="TALLY My Money screen: reference value, accessible value and gap, with a table of holdings and their status" w={1650} h={1685} priority pins={[{ x: 31, y: 4, t: 'CoinGecko reference price' }, { x: 64, y: 4, t: 'Live Jupiter quote' }, { x: 95, y: 4, t: 'The gap, in plain numbers' }, { x: 94, y: 86, t: 'Why: liquidity, volume, holders, volatility' }]} /></Reveal>
       <ol className="legend">{[['CoinGecko reference price × your balance. What an ordinary wallet shows.'], ['What live Jupiter routes would deliver after slippage protection.'], ['The difference, so there are no surprises at exit.'], ['CoinGecko liquidity, volume, holder and volatility evidence for the reason.']].map(([t], i) => <li key={i}><b>{i + 1}</b><span>{t}</span></li>)}</ol>
     </section>
 

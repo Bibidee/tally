@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 const I = (d: ReactNode) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
-const ICON = {
+export const ICON = {
   home: I(<><path d="M4 11 12 4l8 7" /><path d="M6 10v9h12v-9" /></>),
   money: I(<><rect x="3" y="6" width="18" height="12" rx="3" /><circle cx="12" cy="12" r="2.5" /></>),
   pay: I(<><path d="M5 12h12" /><path d="m13 7 5 5-5 5" /></>),
