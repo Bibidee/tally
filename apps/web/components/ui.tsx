@@ -31,13 +31,14 @@ export const Avatar = ({ sym }: { sym: string }) => { const hue = [...String(sym
 const SRC: Record<string, [string, string]> = { coingecko: ['CoinGecko', 'Prices, liquidity, holders'], jupiter: ['Jupiter', 'Live swap quotes'], helius: ['Helius', 'On-chain balances'] };
 /** Data-source health strip: one card per source, de-duplicated, with a live dot. */
 export function Sources({ items, dark = false }: { items: { source: string; confidence: string; fetchedAt?: string | null }[]; dark?: boolean }) {
+  const [mounted, setMounted] = useState(false); useEffect(() => setMounted(true), []); // relative time depends on the clock: render it only after mount so server and client markup agree
   const seen = new Map<string, { source: string; confidence: string; fetchedAt?: string | null }>();
   for (const it of items ?? []) { const k = String(it.source).toLowerCase(); if (!seen.has(k)) seen.set(k, it); }
   const list = [...seen.values()]; if (list.length === 0) return null;
   return (<div className={`sources ${dark ? 'on-dark' : ''}`} aria-label="Data sources">
     <span className="sources-k">Data sources</span>
     <ul>{list.map(it => { const k = String(it.source).toLowerCase(); const [name, role] = SRC[k] ?? [it.source.charAt(0).toUpperCase() + it.source.slice(1), 'Data']; const c = ['live', 'cached', 'stale'].includes(it.confidence) ? it.confidence : 'live';
-      return (<li key={k} className={`src ${c}`} title={it.fetchedAt ? `As of ${it.fetchedAt}` : undefined}><span className="pulse" aria-hidden /><div><b>{name}</b><small>{role}</small></div><em>{c}{it.fetchedAt ? `, ${ago(it.fetchedAt)}` : ''}</em></li>); })}</ul></div>);
+      return (<li key={k} className={`src ${c}`} title={mounted && it.fetchedAt ? `As of ${it.fetchedAt}` : undefined}><span className="pulse" aria-hidden /><div><b>{name}</b><small>{role}</small></div><em>{c}{mounted && it.fetchedAt ? `, ${ago(it.fetchedAt)}` : ''}</em></li>); })}</ul></div>);
 }
 
 /** Friendly empty state with an illustrated badge and optional actions. */
