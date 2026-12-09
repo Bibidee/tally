@@ -8,7 +8,7 @@ export interface PortfolioDeps { cg: CoinGeckoClient; rpc: MainnetRpc; jup: Jupi
 export interface PortfolioView {
   address: string; asOf: string; currency: string; fiatPerUsd: { rate: string; updatedAt: string | null } | null;
   /** All amounts are decimal strings (JSON-safe, exact). Micro-USD = 1e-6 USD; fiat is in minor units (x100). */
-  summary: { referenceTotalMicroUsd: string; accessibleMicroUsd: string; quoteGapMicroUsd: string; unquotedReferenceMicroUsd: string; unpricedCount: number; feeReserveMicroUsd: string;
+  summary: { referenceTotalMicroUsd: string; accessibleMicroUsd: string; directUsdcMicroUsd: string; independentlyQuotedMicroUsd: string; unassessedReferenceMicroUsd: string; unassessedCount: number; completeness: 'complete' | 'partial'; independentlyQuotedFiatMinor: string | null; quoteGapMicroUsd: string; unquotedReferenceMicroUsd: string; unpricedCount: number; feeReserveMicroUsd: string;
     referenceTotalFiatMinor: string | null; accessibleFiatMinor: string | null; quoteGapFiatMinor: string | null };
   holdings: Array<ReturnType<typeof serialiseHolding>>;
   restricted: { mint: string; reason: string }[];
@@ -21,10 +21,10 @@ const DUST_USD_MICRO = 500_000n; // do not spend quote calls on < $0.50 position
 // quote budget per load: the Jupiter gateway is rate limited
 const MAX_QUOTED = 5; const MAX_EVIDENCE = 6;
 
-function serialiseHolding(h: ReturnType<typeof valueHolding>, ev?: TokenEvidence) {
+function serialiseHolding(h: ReturnType<typeof summarize>['holdings'][number], ev?: TokenEvidence) {
   const s = (b: bigint | null) => (b === null ? null : b.toString());
   return { mint: h.mint, symbol: h.symbol, decimals: h.decimals, balanceBase: h.balanceBase.toString(), referenceMicroUsd: s(h.referenceMicroUsd), quotedMicroUsd: s(h.quotedMicroUsd),
-    gapMicroUsd: s(h.gapMicroUsd), gapBps: h.gapBps, status: h.status, flags: h.flags, explanation: h.explanation, evidence: ev ?? null };
+    gapMicroUsd: s(h.gapMicroUsd), gapBps: h.gapBps, status: h.status, counted: h.counted, countedReason: h.countedReason, flags: h.flags, explanation: h.explanation, evidence: ev ?? null };
 }
 
 /** The CoinGecko-led analysis behind My Money. Works for any public address (read-only exploration). */
@@ -51,8 +51,8 @@ export async function analysePortfolio(d: PortfolioDeps, address: string, curren
   for (const { mint, r } of evs) { if (r.data) evidence.set(mint, r.data); prov.push(r.provenance); }
   for (const r of ranked) if (r.a.mint !== MAINNET.usdc.mint && r.ref >= DUST_USD_MICRO && quoteTargets.size < MAX_QUOTED) quoteTargets.add(r.a.mint);
 
-  const quotes = new Map<string, { out?: bigint; err?: string }>();
-  for (const r of ranked) if (r.a.mint !== MAINNET.usdc.mint && r.ref >= DUST_USD_MICRO && !quoteTargets.has(r.a.mint)) quotes.set(r.a.mint, { err: 'quote budget reached for this refresh; open the asset to quote it' });
+  const quotes = new Map<string, { out?: bigint; err?: string; skipped?: 'dust' | 'budget' }>();
+  for (const r of ranked) if (r.a.mint !== MAINNET.usdc.mint && r.ref >= DUST_USD_MICRO && !quoteTargets.has(r.a.mint)) quotes.set(r.a.mint, { skipped: 'budget' });
   await Promise.all([...quoteTargets].map(async mint => {
     const a = all.find(x => x.mint === mint)!;
     try { const b = await d.jup.build({ inputMint: mint, outputMint: MAINNET.usdc.mint, amount: a.amount, taker: address, slippageBps: 50 }); quotes.set(mint, { out: BigInt(b.otherAmountThreshold) }); quoted++; }
@@ -65,16 +65,16 @@ export async function analysePortfolio(d: PortfolioDeps, address: string, curren
     holdings.push({ mint: a.mint, symbol: a.symbol ?? ev?.symbol ?? (a.mint === MAINNET.usdc.mint ? 'USDC' : a.mint.slice(0, 4) + '…'), decimals: a.decimals, balanceBase: a.amount,
       evidence: { priceUsd: p?.priceUsd, priceUpdatedAt: p?.updatedAt ?? undefined, change24hPct: p?.change24hPct, poolLiquidityUsd: ev?.poolLiquidityUsd, topPoolLiquidityUsd: ev?.topPoolLiquidityUsd, poolCount: ev?.poolCount,
         volume24hUsd: ev?.volume24hUsd, top10HolderPct: ev?.top10HolderPct, rangeBps7d: ev?.rangeBps7d },
-      fullQuoteUsdcBase: q?.out, quoteError: q?.err });
+      fullQuoteUsdcBase: q?.out, quoteError: q?.err, quoteSkipped: q?.skipped ?? (a.mint !== MAINNET.usdc.mint && !q ? 'dust' : undefined) });
   }
-  const valued = holdings.map(h => valueHolding(h, now, MAINNET.usdc.mint));
-  const sum = summarize(valued, 0n); // SOL fee reserve is already excluded from spendable SOL above
+  const valued0 = holdings.map(h => valueHolding(h, now, MAINNET.usdc.mint));
+  const sum = summarize(valued0, 0n); const valued = sum.holdings; // SOL fee reserve is already excluded from spendable SOL above
   const rate: Decimal | null = fx.data?.rate ?? null;
   const toFiat = (m: bigint) => (rate ? microUsdToFiatMinor(m, rate).toString() : null);
   const { holdings: _h, ...rest } = sum;
   return {
     address, asOf: now.toISOString(), currency, fiatPerUsd: fx.data ? { rate: fx.data.rate.v.toString() + 'e-' + fx.data.rate.s, updatedAt: fx.data.updatedAt } : null,
-    summary: { referenceTotalMicroUsd: rest.referenceTotalMicroUsd.toString(), accessibleMicroUsd: rest.accessibleMicroUsd.toString(), quoteGapMicroUsd: rest.quoteGapMicroUsd.toString(),
+    summary: { referenceTotalMicroUsd: rest.referenceTotalMicroUsd.toString(), accessibleMicroUsd: rest.accessibleMicroUsd.toString(), directUsdcMicroUsd: rest.directUsdcMicroUsd.toString(), independentlyQuotedMicroUsd: rest.independentlyQuotedMicroUsd.toString(), unassessedReferenceMicroUsd: rest.unassessedReferenceMicroUsd.toString(), unassessedCount: rest.unassessedCount, completeness: rest.completeness, independentlyQuotedFiatMinor: toFiat(sum.independentlyQuotedMicroUsd), quoteGapMicroUsd: rest.quoteGapMicroUsd.toString(),
       unquotedReferenceMicroUsd: rest.unquotedReferenceMicroUsd.toString(), unpricedCount: rest.unpricedCount, feeReserveMicroUsd: rest.feeReserveMicroUsd.toString(),
       referenceTotalFiatMinor: toFiat(sum.referenceTotalMicroUsd), accessibleFiatMinor: toFiat(sum.accessibleMicroUsd), quoteGapFiatMinor: toFiat(sum.quoteGapMicroUsd) },
     holdings: valued.map(v => serialiseHolding(v, evidence.get(v.mint))), restricted, solLamports: sol.toString(), feeReserveOk: sol >= SOL_FEE_RESERVE_LAMPORTS, provenance: prov,

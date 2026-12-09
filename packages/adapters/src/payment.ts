@@ -1,9 +1,9 @@
 import { PublicKey, TransactionMessage, VersionedTransaction } from '@solana/web3.js';
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { MAINNET, MAX_PAYMENT_USDC_BASE } from '@tally/contracts';
-import { decode, validatePaymentMessage, PaymentIntentSpec, assertU64, solveExactInForMinOut, initialInputGuess, type Decimal, type ValidationReport, TxRejected } from '@tally/engine';
+import { decode, validatePaymentMessage, checkPaymentEffects, TOKEN_ACCOUNT_RENT_LAMPORTS, PaymentIntentSpec, assertU64, solveExactInForMinOut, initialInputGuess, type Decimal, type ValidationReport, TxRejected } from '@tally/engine';
 import { JupiterClient, JupBuildResponse, jupiterInstructions, routeLabel } from './jupiter';
-import { MainnetRpc } from './helius';
+import { MainnetRpc, decodeAccountState } from './helius';
 
 const USDC = new PublicKey(MAINNET.usdc.mint);
 export interface PreparedPayment {
@@ -63,14 +63,18 @@ export async function preparePaymentOnce(a: {
   spec.recentBlockhash = bh.blockhash;
   const decoded = decode(msg, tableAccounts);
   const report = validatePaymentMessage(decoded, spec);
+  spec.maxRentLamports = BigInt(report.ataCreations) * TOKEN_ACCOUNT_RENT_LAMPORTS;
   const tx = new VersionedTransaction(msg);
   let messageB64: string, unsignedTxB64: string;
   try { // web3.js throws "encoding overruns Uint8Array" when the message cannot fit the 1232-byte packet
     unsignedTxB64 = Buffer.from(tx.serialize()).toString('base64'); messageB64 = Buffer.from(msg.serialize()).toString('base64');
   } catch { throw new TxRejected('TX_TOO_LARGE', 'composed transaction exceeds the Solana packet limit'); }
   if (Buffer.from(unsignedTxB64, 'base64').length > 1232) throw new TxRejected('TX_TOO_LARGE', 'composed transaction exceeds the Solana packet limit');
-  const sim = await a.rpc.simulate(tx, [a.payer, payerUsdcAta.toBase58(), recipientAta.toBase58()]);
+  const inAta = a.inputMint !== MAINNET.usdc.mint && a.inputMint !== MAINNET.wsol.mint ? getAssociatedTokenAddressSync(new PublicKey(a.inputMint), payer, true).toBase58() : null;
+  const watch = [a.payer, payerUsdcAta.toBase58(), recipientAta.toBase58(), ...(inAta ? [inAta] : [])];
+  const [sim, pre] = await Promise.all([a.rpc.simulate(tx, watch), a.rpc.accountStates(watch)]);
   const ok = !sim.value.err;
+  if (ok) assertSimulatedEffects(sim.value.accounts, pre, a, spec, inAta, report.priorityFeeLamports);
   const b = body as JupBuildResponse | null;
   return {
     spec, messageB64, unsignedTxB64,
@@ -91,4 +95,17 @@ export async function preparePayment(a: Parameters<typeof preparePaymentOnce>[0]
     catch (e) { last = e; if (!(e instanceof TxRejected && e.code === 'TX_TOO_LARGE')) throw e; }
   }
   throw last;
+}
+
+/**
+ * Post-state assertion on the simulated result: token movements and SOL movements are derived separately from pre/post account state
+ * and must satisfy the reviewed intent exactly (recipient +exact USDC, bounded input debit, SOL = fee + rent [+ SOL input]).
+ */
+export function assertSimulatedEffects(post: ({ lamports: number; data: [string, string] } | null)[] | undefined, pre: { lamports: bigint; tokenAmount: bigint | null }[], a: { payer: string; recipient: string }, spec: PaymentIntentSpec, inAta: string | null, priorityLamports: bigint) {
+  if (!post || post.length < 3) throw new TxRejected('EFFECTS_UNAVAILABLE', 'the simulation did not return post-state accounts, so the payment effects cannot be verified');
+  const po = post.map(decodeAccountState); const dTok = (i: number) => (po[i]!.tokenAmount ?? 0n) - (pre[i]!.tokenAmount ?? 0n);
+  const tokenDeltas: { owner: string; mint: string; delta: bigint }[] = [{ owner: a.payer, mint: MAINNET.usdc.mint, delta: dTok(1) }, { owner: a.recipient, mint: MAINNET.usdc.mint, delta: dTok(2) }];
+  if (inAta) tokenDeltas.push({ owner: a.payer, mint: spec.inputMint, delta: dTok(3) });
+  try { checkPaymentEffects({ payerSolDeltaLamports: po[0]!.lamports - pre[0]!.lamports, tokenDeltas }, spec, 5_000n + priorityLamports); }
+  catch (e) { if (e instanceof TxRejected) throw new TxRejected('EFFECTS_MISMATCH', `simulated post-state violates the reviewed intent (${e.message})`); throw e; }
 }

@@ -9,7 +9,7 @@ import {
 import { Env, HttpError, nowIso, addSeconds, randomId, services, assertFlow, audit } from './lib';
 import { verifyEd25519 } from './auth';
 
-interface InvoiceRow { id: string; user_id: string; title: string; recipient: string; mint: string; mode: string; usdc_base: string | null; fiat_amount_minor: string | null; fiat_currency: string | null; reference: string; state: string; settled_signature: string | null; expires_at: string; cancelled_at: string | null }
+interface InvoiceRow { id: string; user_id: string; title: string; recipient: string; mint: string; mode: string; usdc_base: string | null; fiat_amount_minor: string | null; fiat_currency: string | null; reference: string; state: string; settled_signature: string | null; expires_at: string; cancelled_at: string | null; reserved_attempt_id: string | null }
 
 /** Resolve the exact USDC requirement. Fiat-reference invoices are re-priced at quote time with a timestamped CoinGecko rate. */
 export async function resolveRequirement(env: Env, inv: InvoiceRow) {
@@ -103,10 +103,21 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
   if (payerKey !== att.payer || !sigBytes || sigBytes.every(b => b === 0) || !(await verifyEd25519(payerKey, tx.message.serialize(), sigBytes))) throw new HttpError(422, 'BAD_SIGNATURE', 'The payer signature is missing or does not match the signed message.');
   const signature = bs58.encode(sigBytes);
 
-  // atomic one-time transition: only one caller can move simulated -> submitted
+  // 1) reserve the invoice (one attempt per invoice, ever, at a time); 2) one-time attempt transition. Nothing is broadcast before both succeed.
+  if (att.invoice_id) {
+    const rv = await reserveInvoice(env, att.invoice_id, att.id);
+    if (!rv.ok) {
+      if (rv.sameAttempt) { const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true }; }
+      await env.DB.prepare("UPDATE payment_attempts SET state='expired', exception_reason=?, updated_at=? WHERE id=? AND state='simulated'").bind(`superseded:${rv.code}`, nowIso(), att.id).run();
+      await audit(env, att.payer, 'submit.blocked', att.id, { code: rv.code });
+      throw new HttpError(409, rv.code, rv.message);
+    }
+  }
   const moved = await env.DB.prepare("UPDATE payment_attempts SET state='submitted', signature=?, signed_digest=?, submitted_at=?, updated_at=? WHERE id=? AND state='simulated'").bind(signature, digest, nowIso(), nowIso(), att.id).run();
-  if (!moved.meta.changes) { const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true }; }
-  if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='submitted', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(nowIso(), att.invoice_id).run();
+  if (!moved.meta.changes) {
+    if (att.invoice_id) await releaseInvoice(env, att.invoice_id, att.id);
+    const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true };
+  }
   try {
     const sent = await rpc.sendSigned(a.signedTransaction);
     if (sent !== signature) await audit(env, att.payer, 'submit.signature_mismatch', att.id);
@@ -114,7 +125,7 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
   } catch (e) {
     if (e instanceof RpcError && e.rpcCode !== null) { // definitive RPC rejection (preflight): never landed, no fee
       await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=?").bind(`rpc_rejected:${e.message.slice(0, 200)}`, nowIso(), att.id).run();
-      if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='pending', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.invoice_id).run();
+      if (att.invoice_id) await releaseInvoice(env, att.invoice_id, att.id);
       throw new HttpError(422, 'RPC_REJECTED', `The network rejected the transaction before it landed (no fee charged): ${simulationHintText(e.message)}`);
     }
     // unknown outcome (timeout/network): keep 'submitted', it may have landed. Reconcile by signature; never auto-resend.
@@ -122,10 +133,33 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
   return { id: att.id, signature, state: 'submitted', explorer: MAINNET.explorer(signature) };
 }
 
+/**
+ * Atomically reserve an invoice for ONE attempt before anything is broadcast. A single conditional UPDATE is the only gate:
+ * it succeeds only while the invoice is open (pending/quoted), unexpired, uncancelled, unsettled and unreserved.
+ */
+export async function reserveInvoice(env: Env, invoiceId: string, attemptId: string): Promise<{ ok: true } | { ok: false; code: string; message: string; sameAttempt: boolean }> {
+  const t = nowIso();
+  const r = await env.DB.prepare("UPDATE invoices SET state='submitted', reserved_attempt_id=?, updated_at=? WHERE id=? AND reserved_attempt_id IS NULL AND state IN ('pending','quoted') AND expires_at > ? AND cancelled_at IS NULL AND settled_signature IS NULL")
+    .bind(attemptId, t, invoiceId, t).run();
+  if (r.meta.changes) return { ok: true };
+  const inv = await env.DB.prepare('SELECT state, expires_at, cancelled_at, settled_signature, reserved_attempt_id FROM invoices WHERE id=?').bind(invoiceId).first<{ state: string; expires_at: string; cancelled_at: string | null; settled_signature: string | null; reserved_attempt_id: string | null }>();
+  if (!inv) return { ok: false, code: 'NOT_FOUND', message: 'Payment request not found.', sameAttempt: false };
+  if (inv.reserved_attempt_id === attemptId) return { ok: false, code: 'ALREADY_SUBMITTED', message: 'This payment was already submitted.', sameAttempt: true };
+  if (inv.settled_signature || inv.state === 'confirmed') return { ok: false, code: 'ALREADY_PAID', message: 'This request is already settled; a second payment is blocked to prevent a duplicate.', sameAttempt: false };
+  if (inv.cancelled_at || inv.state === 'cancelled') return { ok: false, code: 'CANCELLED', message: 'This request was cancelled; no payment was sent.', sameAttempt: false };
+  if (inv.expires_at <= t || inv.state === 'expired') return { ok: false, code: 'EXPIRED', message: 'This request expired; no payment was sent.', sameAttempt: false };
+  if (inv.reserved_attempt_id || inv.state === 'submitted') return { ok: false, code: 'PAYMENT_IN_FLIGHT', message: 'Another payment for this request is already in flight; yours was not sent.', sameAttempt: false };
+  return { ok: false, code: 'NOT_PAYABLE', message: `This request is ${inv.state} and cannot take a payment.`, sameAttempt: false };
+}
+
+/** Release the reservation only if this attempt still holds it (never clears another attempt's reservation or a settled invoice). */
+export const releaseInvoice = (env: Env, invoiceId: string, attemptId: string) =>
+  env.DB.prepare("UPDATE invoices SET state='pending', reserved_attempt_id=NULL, updated_at=? WHERE id=? AND reserved_attempt_id=? AND state='submitted'").bind(nowIso(), invoiceId, attemptId).run();
+
 const setState = (env: Env, id: string, state: string) => env.DB.prepare('UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN (\'simulated\',\'submitted\')').bind(state, nowIso(), id).run();
 
 function rehydratePay(s: any): PaymentIntentSpec {
-  return { payer: s.payer, recipient: s.recipient, reference: s.reference, inputMint: s.inputMint, maxInputBase: BigInt(s.maxInputBase), requiredUsdcBase: BigInt(s.requiredUsdcBase), minOutBase: BigInt(s.minOutBase), recentBlockhash: s.recentBlockhash };
+  return { payer: s.payer, recipient: s.recipient, reference: s.reference, inputMint: s.inputMint, maxInputBase: BigInt(s.maxInputBase), requiredUsdcBase: BigInt(s.requiredUsdcBase), minOutBase: BigInt(s.minOutBase), recentBlockhash: s.recentBlockhash, maxRentLamports: s.maxRentLamports !== undefined ? BigInt(s.maxRentLamports) : undefined };
 }
 function rehydrateEarn(s: any): EarnIntentSpec { return { owner: s.owner, action: s.action, asset: s.asset, fToken: s.fToken, amountBase: BigInt(s.amountBase) }; }
 
@@ -137,7 +171,7 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
   if (!st) {
     if ((await rpc.blockHeight()) > att.last_valid_block_height + 150) { // beyond blockhash validity + search margin: cannot land anymore
       await env.DB.prepare("UPDATE payment_attempts SET state='expired', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.id).run();
-      if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='pending', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.invoice_id).run();
+      if (att.invoice_id) await releaseInvoice(env, att.invoice_id, att.id);
     }
     return { ...att };
   }
@@ -145,11 +179,12 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
   if (st.confirmationStatus === 'processed') return att;
   const tx = await rpc.fetchTx(att.signature, commitment); const spec = JSON.parse(att.spec_json);
   if (att.kind === 'payment') {
-    const out = reconcileSettlement(tx, { recipient: spec.recipient, mint: MAINNET.usdc.mint, amountBase: BigInt(spec.requiredUsdcBase), payer: spec.payer });
+    const out = reconcileSettlement(tx, { recipient: spec.recipient, mint: MAINNET.usdc.mint, amountBase: BigInt(spec.requiredUsdcBase), payer: spec.payer,
+      limits: spec.inputMint ? { inputMint: spec.inputMint, maxInputBase: BigInt(spec.maxInputBase), maxRentLamports: BigInt(spec.maxRentLamports ?? 2 * 2_039_280), solFunded: spec.inputMint === MAINNET.wsol.mint } : undefined });
     if (out.state === 'pending') return att;
     if (out.state === 'failed') {
       await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(`onchain_error:${out.reason.slice(0, 200)}; fee_lamports:${out.feeLamports}`, nowIso(), att.id).run();
-      if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='pending', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.invoice_id).run();
+      if (att.invoice_id) await releaseInvoice(env, att.invoice_id, att.id);
     } else if (out.state === 'exception') {
       await env.DB.prepare("UPDATE payment_attempts SET state='exception', exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(out.reason, nowIso(), att.id).run();
       if (att.invoice_id) await env.DB.prepare("UPDATE invoices SET state='exception', updated_at=? WHERE id=? AND state NOT IN ('confirmed')").bind(nowIso(), att.invoice_id).run();

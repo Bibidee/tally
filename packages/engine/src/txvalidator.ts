@@ -206,30 +206,56 @@ export interface BalanceEffects {
   tokenDeltas: { owner: string; mint: string; delta: bigint }[]; // from pre/post token balances
 }
 
+/** Lamports to create one SPL token account (rent-exempt minimum). */
+export const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n;
+const BASE_FEE_PER_SIGNATURE = 5_000n;
+
+export interface PaymentEffectsReport {
+  ok: true; recipientDelta: bigint;
+  /** Token side: what left the payer in the input mint (0 for SOL inputs, which are accounted on the SOL side). */
+  payerInputTokenDebit: bigint;
+  /** Payer USDC change (swap surplus stays with the payer; must never be negative for a swap). */
+  payerUsdcDelta: bigint;
+  /** SOL side, decomposed: network fee, rent for new accounts, and (for SOL-funded payments) the swap input. */
+  solDebit: bigint; feeLamports: bigint; rentAllowance: bigint; solInputAllowance: bigint;
+}
+
 /**
- * Post-simulation / post-confirmation effects. Expected: recipient gains exactly the agreed USDC; payer loses at most
- * maxInput of the input mint (and SOL for fees+rent); payer's USDC never ends below its starting balance minus zero
- * (excess output stays with payer); no other payer token balance decreases.
+ * Post-state assertions, with TOKEN movements and SOL movements kept strictly separate:
+ *  - recipient gains exactly the agreed USDC and nothing else;
+ *  - payer token debits: only the input mint, at most maxInput; no other payer token decreases; swap surplus never debits USDC;
+ *  - payer SOL debit = actual network fee (bounded by base + capped priority fee) + rent for the accounts this message creates
+ *    (+ the swap input when SOL funds the payment). Rent is derived from the number of account creations, not a loose constant.
  */
-export function checkPaymentEffects(e: BalanceEffects, s: PaymentIntentSpec, feeLamports: bigint) {
-  const usdc = MAINNET.usdc.mint;
-  const rec = e.tokenDeltas.filter(d => d.owner === s.recipient && d.mint === usdc).reduce((a, d) => a + d.delta, 0n);
+export function checkPaymentEffects(e: BalanceEffects, s: PaymentIntentSpec, feeLamports: bigint): PaymentEffectsReport {
+  const usdc = MAINNET.usdc.mint; const wsol = MAINNET.wsol.mint;
+  const sum = (owner: string, mint: string) => e.tokenDeltas.filter(d => d.owner === owner && d.mint === mint).reduce((a, d) => a + d.delta, 0n);
+  const rec = sum(s.recipient, usdc);
   if (rec !== s.requiredUsdcBase) reject('RECIPIENT_DELTA', `recipient USDC delta ${rec} != required ${s.requiredUsdcBase}`);
+  let payerInputTokenDebit = 0n;
   for (const d of e.tokenDeltas) {
     if (d.owner === s.recipient) { if (d.mint !== usdc && d.delta !== 0n) reject('RECIPIENT_OTHER', 'recipient received an unexpected token'); continue; }
-    if (d.owner !== s.payer) { if (d.delta !== 0n) { /* pool/escrow accounts of the DEX may change; payer-bound checks below */ } continue; }
-    if (d.mint === usdc && d.delta < 0n && s.inputMint !== usdc) reject('PAYER_USDC_DEBIT', 'pre-existing USDC must not mask insufficient converted output');
-    if (d.mint === s.inputMint && s.inputMint !== MAINNET.wsol.mint && -d.delta > s.maxInputBase) reject('INPUT_DEBIT', `payer input debit ${-d.delta} exceeds maximum ${s.maxInputBase}`);
-    if (d.mint !== s.inputMint && d.mint !== usdc && d.mint !== MAINNET.wsol.mint && d.delta < 0n) reject('PAYER_OTHER_DEBIT', `payer lost an unrelated token ${d.mint}`);
+    if (d.owner !== s.payer) continue; // DEX pool / escrow accounts move by design
+    if (d.mint === usdc && s.inputMint !== usdc && d.delta < 0n) reject('PAYER_USDC_DEBIT', 'pre-existing USDC must not mask insufficient converted output');
+    if (d.mint === s.inputMint && s.inputMint !== wsol && s.inputMint !== usdc && d.delta > 0n) reject('INPUT_CREDIT', 'payer input balance increased unexpectedly');
+    if (d.mint !== s.inputMint && d.mint !== usdc && d.mint !== wsol && d.delta < 0n) reject('PAYER_OTHER_DEBIT', `payer lost an unrelated token ${d.mint}`);
   }
-  const rent = s.maxRentLamports ?? 6_000_000n;
-  const maxSolOut = feeLamports + rent + (s.inputMint === MAINNET.wsol.mint ? s.maxInputBase : 0n);
-  if (-e.payerSolDeltaLamports > maxSolOut) reject('SOL_DEBIT', `payer SOL debit ${-e.payerSolDeltaLamports} exceeds maximum ${maxSolOut}`);
-  if (s.inputMint === usdc) {
-    const payerUsdc = e.tokenDeltas.filter(d => d.owner === s.payer && d.mint === usdc).reduce((a, d) => a + d.delta, 0n);
-    if (payerUsdc !== -s.requiredUsdcBase) reject('DIRECT_DEBIT', 'direct payment must debit the payer by exactly the agreed amount');
+  if (s.inputMint !== wsol) {
+    payerInputTokenDebit = -sum(s.payer, s.inputMint);
+    if (payerInputTokenDebit > s.maxInputBase) reject('INPUT_DEBIT', `payer input debit ${payerInputTokenDebit} exceeds maximum ${s.maxInputBase}`);
+    if (s.inputMint !== usdc && payerInputTokenDebit <= 0n) reject('NO_INPUT_DEBIT', 'a conversion was disclosed but the payer input token did not decrease');
   }
-  return { ok: true as const, recipientDelta: rec };
+  const payerUsdcDelta = sum(s.payer, usdc);
+  if (s.inputMint === usdc && payerUsdcDelta !== -s.requiredUsdcBase) reject('DIRECT_DEBIT', 'direct payment must debit the payer by exactly the agreed amount');
+  // SOL side
+  const feeCap = BASE_FEE_PER_SIGNATURE + (s.maxPriorityFeeLamports ?? 2_000_000n);
+  if (feeLamports > feeCap) reject('FEE_TOO_HIGH', `network fee ${feeLamports} exceeds the cap ${feeCap}`);
+  const rentAllowance = s.maxRentLamports ?? (TOKEN_ACCOUNT_RENT_LAMPORTS * 2n); // default: at most the two USDC accounts this flow can create
+  const solInputAllowance = s.inputMint === wsol ? s.maxInputBase : 0n;
+  const solDebit = -e.payerSolDeltaLamports;
+  if (solDebit > feeLamports + rentAllowance + solInputAllowance) reject('SOL_DEBIT', `payer SOL debit ${solDebit} exceeds fee ${feeLamports} + rent allowance ${rentAllowance} + SOL input allowance ${solInputAllowance}`);
+  if (s.inputMint === wsol && solDebit < feeLamports + 1n) reject('NO_INPUT_DEBIT', 'SOL was disclosed as the funding asset but the payer SOL balance did not fall by more than the fee');
+  return { ok: true, recipientDelta: rec, payerInputTokenDebit, payerUsdcDelta, solDebit, feeLamports, rentAllowance, solInputAllowance };
 }
 
 export function buildInstruction(x: { programId: string; accounts?: { pubkey: string; isSigner?: boolean; isWritable?: boolean }[]; data?: string }): TransactionInstruction {

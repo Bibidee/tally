@@ -57,6 +57,12 @@ export class MainnetRpc {
       'simulateTransaction', [b64, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed', accounts: { encoding: 'base64', addresses: accounts } }]);
   }
 
+  /** Raw lamports + SPL token amount (classic token account layout) for each address; missing accounts are reported as zero. */
+  async accountStates(addresses: string[]): Promise<{ lamports: bigint; tokenAmount: bigint | null }[]> {
+    const r = await this.call<{ value: ({ lamports: number; data: [string, string] } | null)[] }>('getMultipleAccounts', [addresses, { encoding: 'base64', commitment: 'confirmed' }]);
+    return r.value.map(a => decodeAccountState(a));
+  }
+
   /** Controlled signed-bytes submission with RPC preflight retained. */
   async sendSigned(signedB64: string): Promise<string> {
     return this.call<string>('sendTransaction', [signedB64, { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 }]);
@@ -78,4 +84,11 @@ export class MainnetRpc {
       preTokenBalances: conv(r.meta?.preTokenBalances), postTokenBalances: conv(r.meta?.postTokenBalances),
       preBalances: r.meta?.preBalances ?? [], postBalances: r.meta?.postBalances ?? [], commitment };
   }
+}
+
+/** Decode lamports and (when the account looks like an SPL token account) its amount from RPC base64 account data. */
+export function decodeAccountState(a: { lamports: number; data: [string, string] } | null | undefined): { lamports: bigint; tokenAmount: bigint | null } {
+  if (!a) return { lamports: 0n, tokenAmount: 0n };
+  const raw = Buffer.from(a.data[0], 'base64');
+  return { lamports: BigInt(a.lamports), tokenAmount: raw.length >= 72 ? raw.readBigUInt64LE(64) : null };
 }

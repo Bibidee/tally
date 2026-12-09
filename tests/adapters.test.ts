@@ -96,3 +96,21 @@ describe('Privy token verification', () => {
   });
   it('rejects alg=none / garbage', async () => { const { verify } = await setup(); await expect(verify('eyJhbGciOiJub25lIn0.e30.')).rejects.toThrow(); await expect(verify('garbage')).rejects.toThrow(); });
 });
+
+import { assertSimulatedEffects, decodeAccountState } from '@tally/adapters';
+describe('simulated post-state is asserted against the reviewed intent', () => {
+  const tokAcct = (amt: bigint, lamports = 2_039_280) => { const b = Buffer.alloc(165); b.writeBigUInt64LE(amt, 64); return { lamports, data: [b.toString('base64'), 'base64'] as [string, string] }; };
+  const sys = (lamports: number) => ({ lamports, data: ['', 'base64'] as [string, string] });
+  const PAYER = 'PayerPayerPayerPayerPayerPayerPayerPayerPaye', RCPT = 'RcptRcptRcptRcptRcptRcptRcptRcptRcptRcptRcp1';
+  const spec: any = { payer: PAYER, recipient: RCPT, inputMint: USDC, maxInputBase: 1_000_000n, requiredUsdcBase: 1_000_000n, minOutBase: 1_000_000n, maxRentLamports: 2_039_280n };
+  const pre = [{ lamports: 50_000_000n, tokenAmount: null }, { lamports: 2_039_280n, tokenAmount: 5_000_000n }, { lamports: 0n, tokenAmount: 0n }];
+  const run = (post: any, s = spec) => { try { assertSimulatedEffects(post, pre as any, { payer: PAYER, recipient: RCPT }, s, null, 0n); return 'ok'; } catch (e: any) { return e.code + ':' + String(e.message).match(/\(([A-Z_]+):/)?.[1]; } };
+  it('accepts exact recipient credit, exact payer debit, SOL = fee + new-account rent', () => {
+    expect(run([sys(50_000_000 - 5_000 - 2_039_280), tokAcct(4_000_000n), tokAcct(1_000_000n)])).toBe('ok');
+  });
+  it('rejects a recipient credit that is not exact', () => { expect(run([sys(50_000_000 - 5_000), tokAcct(4_000_000n), tokAcct(999_999n)])).toBe('EFFECTS_MISMATCH:RECIPIENT_DELTA'); });
+  it('rejects an over-debit of the payer USDC', () => { expect(run([sys(50_000_000 - 5_000), tokAcct(3_000_000n), tokAcct(1_000_000n)])).toBe('EFFECTS_MISMATCH:INPUT_DEBIT'); });
+  it('rejects a SOL drain beyond fee + rent even when the token side is perfect', () => { expect(run([sys(1_000_000), tokAcct(4_000_000n), tokAcct(1_000_000n)])).toBe('EFFECTS_MISMATCH:SOL_DEBIT'); });
+  it('refuses to proceed if the simulation returned no post-state (cannot verify, so does not guess)', () => { expect(run(undefined as any)).toBe('EFFECTS_UNAVAILABLE:undefined'); });
+  it('decodes SPL token amounts and treats missing accounts as zero', () => { expect(decodeAccountState(tokAcct(42n)).tokenAmount).toBe(42n); expect(decodeAccountState(null)).toEqual({ lamports: 0n, tokenAmount: 0n }); expect(decodeAccountState(sys(7)).tokenAmount).toBeNull(); });
+});

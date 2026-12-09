@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { PublicKey } from '@solana/web3.js';
 import { BillInput, InvoiceInput, QuoteRequest, SubmitRequest, EarnIntentRequest, MAINNET, COINGECKO_ATTRIBUTION, SOL_FEE_RESERVE_LAMPORTS, base58 } from '@tally/contracts';
 import { analysePortfolio, readUsdcMarket, readPosition } from '@tally/adapters';
-import { planCoverage, fiatMinorToMicroUsdUp, microUsdToFiatMinor, TxRejected, type PlanBill } from '@tally/engine';
+import { planCoverage, fiatMinorToMicroUsdUp, microUsdToFiatMinor, TxRejected, earmarkValuesMicroUsd, type PlanBill, type EarmarkRow, type MintCapacity } from '@tally/engine';
 import { Env, HttpError, allowedOrigins, assertFlow, audit, json, nowIso, addSeconds, randomId, randomReference, rateLimit, services } from './lib';
 import { authenticate, requireAuth, syncPrivyWallets, createChallenge, verifyChallenge, type Principal } from './auth';
 import { createPaymentQuote, createEarnIntent, submitSigned, reconcileAttempt } from './attempts';
@@ -101,6 +101,14 @@ async function planFor(env: Env, p: Principal, currency: string) {
   let accessible: bigint | null = null;
   if (views.length && fx.data) accessible = views.reduce((a, v) => a + BigInt(v.summary.accessibleFiatMinor ?? '0'), 0n);
   else if (views.length === 0) accessible = 0n;
+  const dataComplete = views.every(v => v.summary.completeness === 'complete');
+  const incompleteNote = dataComplete ? null : 'Some assets could not be priced or quoted. They are not counted and not treated as zero, so any shortfall shown may be overstated; coverage shown as covered is reliable.';
+  // earmarks: only ACTIONABLE value counts, each token only once across bills, and the earmarked value leaves the shared pool exactly once
+  const capacity = new Map<string, MintCapacity>();
+  for (const v of views) for (const h of v.holdings as any[]) if (['direct', 'largest', 'safe'].includes(h.counted) && h.quotedMicroUsd !== null) {
+    const c = capacity.get(h.mint) ?? { balanceBase: 0n, actionableMicroUsd: 0n }; capacity.set(h.mint, { balanceBase: c.balanceBase + BigInt(h.balanceBase), actionableMicroUsd: c.actionableMicroUsd + BigInt(h.quotedMicroUsd) });
+  }
+  const emRows: EarmarkRow[] = rows.length ? (await env.DB.prepare(`SELECT a.bill_id, a.mint, a.amount_base FROM bill_allocations a JOIN bills b ON b.id=a.bill_id WHERE b.user_id=? AND b.archived_at IS NULL AND b.paid_at IS NULL`).bind(p.id).all<any>()).results.map(r => ({ billId: r.bill_id, mint: r.mint, amountBase: BigInt(r.amount_base) })) : [];
   const bills: PlanBill[] = []; const billFxFailures: string[] = [];
   for (const r of rows) {
     let minor = BigInt(r.amount_minor);
@@ -111,7 +119,11 @@ async function planFor(env: Env, p: Principal, currency: string) {
     }
     bills.push({ id: r.id, title: r.title, amountMinor: minor, dueDate: r.due_date, priority: r.priority, paid: !!r.paid_at });
   }
+  const order = bills.filter(b => !b.paid).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.priority - b.priority || a.id.localeCompare(b.id)).map(b => b.id);
+  const emMicro = earmarkValuesMicroUsd(order, emRows, capacity);
+  if (fx.data) for (const b of bills) { const m = emMicro.get(b.id) ?? 0n; if (m > 0n) b.earmarkedMinor = microUsdToFiatMinor(m, fx.data.rate); }
   const plan = planCoverage(bills, billFxFailures.length ? null : accessible, currency.toUpperCase());
+  if (incompleteNote) for (const b of plan.bills) if (b.status === 'at_risk') b.explanation += ' Some of your assets were not assessed, so this may be overstated.';
   const pending = (await env.DB.prepare("SELECT id, title, mode, usdc_base, fiat_amount_minor, fiat_currency FROM invoices WHERE user_id=? AND state IN ('pending','quoted','submitted') AND expires_at > ?").bind(p.id, nowIso()).all<any>()).results;
   const earn = await Promise.all(p.addresses.slice(0, 3).map(a => readPosition(s.connection, a).catch(() => null)));
   const lastObs = await env.DB.prepare('SELECT observed_at FROM market_observations WHERE user_id=? ORDER BY id DESC LIMIT 1').bind(p.id).first<{ observed_at: string }>();
@@ -119,7 +131,7 @@ async function planFor(env: Env, p: Principal, currency: string) {
     await env.DB.prepare('INSERT INTO market_observations (user_id, address, currency, observed_at, reference_total_micro_usd, accessible_micro_usd, fiat_per_usd, summary_json) VALUES (?,?,?,?,?,?,?,?)')
       .bind(p.id, views[0].address, currency, nowIso(), views[0].summary.referenceTotalMicroUsd.toString(), views[0].summary.accessibleMicroUsd.toString(), views[0].fiatPerUsd?.rate ?? null, JSON.stringify({ unquoted: views[0].summary.unquotedReferenceMicroUsd.toString(), gap: views[0].summary.quoteGapMicroUsd.toString() })).run();
   }
-  return { currency, plan: { ...plan, bills: plan.bills.map(b => ({ ...b, amountMinor: b.amountMinor.toString(), allocatedMinor: b.allocatedMinor.toString(), shortfallMinor: b.shortfallMinor.toString() })), availableAfterBillsMinor: plan.availableAfterBillsMinor.toString(), totalShortfallMinor: plan.totalShortfallMinor.toString() },
+  return { currency, plan: { ...plan, bills: plan.bills.map(b => ({ ...b, amountMinor: b.amountMinor.toString(), allocatedMinor: b.allocatedMinor.toString(), shortfallMinor: b.shortfallMinor.toString(), earmarkedMinor: b.earmarkedMinor.toString(), fromPoolMinor: b.fromPoolMinor.toString() })), availableAfterBillsMinor: plan.availableAfterBillsMinor.toString(), totalShortfallMinor: plan.totalShortfallMinor.toString(), earmarkHonouredMinor: plan.earmarkHonouredMinor.toString(), earmarkReleasedMinor: plan.earmarkReleasedMinor.toString(), dataComplete, incompleteNote },
     accessibleFiatMinor: accessible?.toString() ?? null, views, fx: fx.data ? { rate: `${fx.data.rate.v}e-${fx.data.rate.s}`, updatedAt: fx.data.updatedAt } : null,
     pendingIncome: pending, earnPositions: earn.filter(Boolean), note: 'Pending invoices and Earn positions are shown separately and never increase spendable balance.', attribution: COINGECKO_ATTRIBUTION };
 }

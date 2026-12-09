@@ -17,10 +17,14 @@ export interface FetchedTx {
 export type ReconcileOutcome =
   | { state: 'confirmed' | 'finalized'; recipientDelta: bigint; payerSolDelta: bigint; feeLamports: number; slot: number; blockTime: number | null }
   | { state: 'failed'; feeLamports: number; reason: string }
-  | { state: 'exception'; reason: 'wrong_mint_or_recipient' | 'underpayment' | 'overpayment'; recipientDelta: bigint }
+  | { state: 'exception'; reason: 'wrong_mint_or_recipient' | 'underpayment' | 'overpayment' | 'payer_overdebit'; recipientDelta: bigint }
   | { state: 'pending' };
 
-export interface ExpectedSettlement { recipient: string; mint: string; amountBase: bigint; payer: string }
+export interface ExpectedSettlement {
+  recipient: string; mint: string; amountBase: bigint; payer: string;
+  /** Payer-side bounds from the reviewed intent. When given, post-state is checked on BOTH sides, with token debits and SOL fee/rent kept separate. */
+  limits?: { inputMint: string; maxInputBase: bigint; maxRentLamports: bigint; solFunded: boolean };
+}
 
 function sumDelta(pre: FetchedTx['preTokenBalances'], post: FetchedTx['postTokenBalances'], owner: string, mint: string): bigint {
   const s = (xs: typeof pre) => xs.filter(x => x.owner === owner && x.mint === mint).reduce((a, x) => a + BigInt(x.amount), 0n);
@@ -36,6 +40,17 @@ export function reconcileSettlement(tx: FetchedTx | null, exp: ExpectedSettlemen
   if (delta > exp.amountBase) return { state: 'exception', reason: 'overpayment', recipientDelta: delta };
   const idx = tx.accountKeys.indexOf(exp.payer);
   const payerSol = idx >= 0 ? BigInt(tx.postBalances[idx]!) - BigInt(tx.preBalances[idx]!) : 0n;
+  if (exp.limits) {
+    const L = exp.limits;
+    if (!L.solFunded && L.inputMint !== exp.mint) { // token side: only the disclosed input mint, at most the disclosed maximum
+      const debit = -sumDelta(tx.preTokenBalances, tx.postTokenBalances, exp.payer, L.inputMint);
+      if (debit > L.maxInputBase) return { state: 'exception', reason: 'payer_overdebit', recipientDelta: delta };
+    }
+    if (L.inputMint === exp.mint) { const d = -sumDelta(tx.preTokenBalances, tx.postTokenBalances, exp.payer, exp.mint); if (d > exp.amountBase) return { state: 'exception', reason: 'payer_overdebit', recipientDelta: delta }; }
+    // SOL side: network fee + rent (+ swap input when SOL funded); never more
+    const allowance = BigInt(tx.feeLamports) + L.maxRentLamports + (L.solFunded ? L.maxInputBase : 0n);
+    if (-payerSol > allowance) return { state: 'exception', reason: 'payer_overdebit', recipientDelta: delta };
+  }
   return { state: tx.commitment, recipientDelta: delta, payerSolDelta: payerSol, feeLamports: tx.feeLamports, slot: tx.slot, blockTime: tx.blockTime };
 }
 

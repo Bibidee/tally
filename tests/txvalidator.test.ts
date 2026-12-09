@@ -105,6 +105,37 @@ describe('unresolved lookup tables are refused', () => {
   });
 });
 
+describe('post-execution effects: token debits and SOL fee/rent are checked separately', () => {
+  const td = (owner: string, mint: string, delta: bigint) => ({ owner, mint, delta });
+  const P = specSwap.payer, R = specSwap.recipient; const RENT = 2_039_280n; const W = MAINNET.wsol.mint;
+  const solSpec = { ...specSwap, inputMint: W, maxInputBase: 1_000_000_000n };
+  it('SOL-funded: debit = fee + rent + swap input is accepted and decomposed in the report', () => {
+    const r = checkPaymentEffects({ payerSolDeltaLamports: -(5_000n + RENT + 700_000_000n), tokenDeltas: [td(R, MAINNET.usdc.mint, REQ)] }, { ...solSpec, maxRentLamports: RENT }, 5_000n);
+    expect(r.solDebit).toBe(5_000n + RENT + 700_000_000n); expect(r.payerInputTokenDebit).toBe(0n); expect(r.rentAllowance).toBe(RENT); expect(r.solInputAllowance).toBe(1_000_000_000n);
+  });
+  it('SOL-funded: a debit above fee + rent + disclosed maximum input is rejected', () => {
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -(5_000n + RENT + 1_000_000_001n), tokenDeltas: [td(R, MAINNET.usdc.mint, REQ)] }, { ...solSpec, maxRentLamports: RENT }, 5_000n))).toBe('SOL_DEBIT');
+  });
+  it('SOL-funded: payment that did not spend any SOL beyond the fee is rejected (the conversion did not happen)', () => {
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -5_000n, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ)] }, solSpec, 5_000n))).toBe('NO_INPUT_DEBIT');
+  });
+  it('token-funded: SOL may only fall by fee + rent; rent is bounded by the declared account creations (not a loose constant)', () => {
+    const tk = [td(R, MAINNET.usdc.mint, REQ), td(P, BONK.toBase58(), -50_000_000_000n)];
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -(5_000n + RENT), tokenDeltas: tk }, { ...specSwap, maxRentLamports: RENT }, 5_000n))).toBe('NO_ERROR');
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -(5_000n + 2n * RENT), tokenDeltas: tk }, { ...specSwap, maxRentLamports: RENT }, 5_000n))).toBe('SOL_DEBIT');
+  });
+  it('a network fee above base + the priority cap is rejected', () => {
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -3_000_000n, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, BONK.toBase58(), -1n)] }, { ...specSwap, maxPriorityFeeLamports: 1_000_000n }, 3_000_000n))).toBe('FEE_TOO_HIGH');
+  });
+  it('a token-funded conversion where the input token did not decrease is rejected', () => {
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -5_000n, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ)] }, specSwap, 5_000n))).toBe('NO_INPUT_DEBIT');
+  });
+  it('token debits never excuse a SOL drain and SOL movements never excuse a token drain', () => {
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -500_000_000n, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, BONK.toBase58(), -1n)] }, specSwap, 5_000n))).toBe('SOL_DEBIT');
+    expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -5_000n, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, BONK.toBase58(), -90_000_000_000n)] }, specSwap, 5_000n))).toBe('INPUT_DEBIT');
+  });
+});
+
 describe('post-execution effects', () => {
   const base = { payerSolDeltaLamports: -8_000n };
   const td = (owner: string, mint: string, delta: bigint) => ({ owner, mint, delta });
@@ -116,7 +147,7 @@ describe('post-execution effects', () => {
   it('rejects input debit above disclosed maximum', () => { expect(code(() => checkPaymentEffects({ ...base, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, BONK.toBase58(), -70_000_000_000n)] }, specSwap, 8_000n))).toBe('INPUT_DEBIT'); });
   it('rejects pre-existing USDC masking insufficient output', () => { expect(code(() => checkPaymentEffects({ ...base, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, MAINNET.usdc.mint, -1n), td(P, BONK.toBase58(), -1n)] }, specSwap, 8_000n))).toBe('PAYER_USDC_DEBIT'); });
   it('rejects unrelated token loss', () => { expect(code(() => checkPaymentEffects({ ...base, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, 'So1ANYTHING', -5n)] }, specSwap, 8_000n))).toBe('PAYER_OTHER_DEBIT'); });
-  it('rejects SOL drain beyond fee + rent', () => { expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -900_000_000n, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ)] }, specSwap, 8_000n))).toBe('SOL_DEBIT'); });
+  it('rejects SOL drain beyond fee + rent', () => { expect(code(() => checkPaymentEffects({ payerSolDeltaLamports: -900_000_000n, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, BONK.toBase58(), -50_000_000_000n)] }, specSwap, 8_000n))).toBe('SOL_DEBIT'); });
   it('direct payment must debit exactly the amount', () => {
     expect(code(() => checkPaymentEffects({ ...base, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, MAINNET.usdc.mint, -REQ - 5n)] }, specDirect, 8_000n))).toBe('INPUT_DEBIT'); // over-debit
     expect(code(() => checkPaymentEffects({ ...base, tokenDeltas: [td(R, MAINNET.usdc.mint, REQ), td(P, MAINNET.usdc.mint, -REQ + 5n)] }, specDirect, 8_000n))).toBe('DIRECT_DEBIT'); // under-debit
@@ -165,6 +196,22 @@ describe('earn validation', () => {
     expect(code(() => validateEarnMessage(msg([createApproveInstruction(ata(owner, USDC), attacker.publicKey, owner, 5n), lend()]), spec))).toBe('TOKEN_IX');
     expect(code(() => validateEarnMessage(msg([new TransactionInstruction({ programId: attacker.publicKey, keys: [], data: Buffer.alloc(0) }), lend()]), spec))).toBe('PROGRAM_NOT_ALLOWED');
     expect(code(() => validateEarnMessage(msg([ComputeBudgetProgram.setComputeUnitLimit({ units: 100000 })]), spec))).toBe('NO_LEND_IX');
+  });
+});
+
+describe('reconciliation checks the payer side too, when limits are known', () => {
+  const R = recipient.publicKey.toBase58(); const P = payer.publicKey.toBase58(); const U = MAINNET.usdc.mint; const B = BONK.toBase58();
+  const mk = (over: any = {}) => ({ slot: 1, blockTime: 1, err: null, feeLamports: 5000, accountKeys: [P], preBalances: [10_000_000], postBalances: [10_000_000 - 5000], commitment: 'confirmed' as const,
+    preTokenBalances: [{ owner: P, mint: B, amount: '100' }], postTokenBalances: [{ owner: R, mint: U, amount: '1000000' }, { owner: P, mint: B, amount: '60' }], ...over });
+  const lim = { inputMint: B, maxInputBase: 50n, maxRentLamports: 0n, solFunded: false };
+  const exp = { recipient: R, mint: U, amountBase: 1_000_000n, payer: P, limits: lim };
+  it('within limits settles', () => { expect(reconcileSettlement(mk(), exp).state).toBe('confirmed'); });
+  it('input token debit above the disclosed maximum becomes an exception, not a clean receipt', () => { expect(reconcileSettlement(mk({ postTokenBalances: [{ owner: R, mint: U, amount: '1000000' }, { owner: P, mint: B, amount: '10' }] }), exp)).toMatchObject({ state: 'exception', reason: 'payer_overdebit' }); });
+  it('SOL drain beyond fee + rent becomes an exception', () => { expect(reconcileSettlement(mk({ postBalances: [1_000_000] }), exp)).toMatchObject({ state: 'exception', reason: 'payer_overdebit' }); });
+  it('SOL-funded payment may spend its disclosed input in SOL', () => { expect(reconcileSettlement(mk({ preTokenBalances: [], postTokenBalances: [{ owner: R, mint: U, amount: '1000000' }], postBalances: [10_000_000 - 5000 - 700] }), { ...exp, limits: { inputMint: MAINNET.wsol.mint, maxInputBase: 1000n, maxRentLamports: 0n, solFunded: true } }).state).toBe('confirmed'); });
+  it('direct USDC payment may not debit the payer by more than the agreed amount', () => {
+    const d = { ...exp, limits: { inputMint: U, maxInputBase: 1_000_000n, maxRentLamports: 0n, solFunded: false } };
+    expect(reconcileSettlement(mk({ preTokenBalances: [{ owner: P, mint: U, amount: '5000000' }], postTokenBalances: [{ owner: R, mint: U, amount: '1000000' }, { owner: P, mint: U, amount: '3000000' }] }), d)).toMatchObject({ state: 'exception', reason: 'payer_overdebit' });
   });
 });
 

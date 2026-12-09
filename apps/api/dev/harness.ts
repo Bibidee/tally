@@ -3,15 +3,15 @@
  * D1 engine from Miniflare. Used by integration tests and `npm run dev:node`. Not used in production (Workers).
  */
 import { createD1 } from './d1-shim';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { app } from '../src/index';
 import type { Env } from '../src/lib';
 
 export async function createHarness(overrides: Partial<Env> = {}) {
   const DB = createD1();
-  const sql = readFileSync(new URL('../../../migrations/0001_init.sql', import.meta.url), 'utf8').replace(/--[^\n]*/g, '').replace(/PRAGMA[^;]*;/g, '');
-  await DB.exec(sql);
+  const dir = new URL('../../../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).filter(n => n.endsWith('.sql')).sort()) await DB.exec(readFileSync(new URL(f, dir), 'utf8').replace(/--[^\n]*/g, '').replace(/PRAGMA[^;]*;/g, ''));
   const env = { DB, COINGECKO_API_KEY: process.env.COINGECKO_API_KEY ?? '', JUPITER_API_KEY: process.env.JUPITER_API_KEY ?? '', HELIUS_API_KEY: process.env.HELIUS_API_KEY ?? '', PRIVY_APP_SECRET: process.env.PRIVY_APP_SECRET ?? '',
     PRIVY_APP_ID: process.env.PRIVY_APP_ID ?? 'test-app', ALLOWED_ORIGINS: 'http://localhost:3000', APP_URL: 'http://localhost:3000', SOLANA_NETWORK: 'mainnet-beta', ...overrides } as unknown as Env;
   const call = (path: string, init: RequestInit & { json?: unknown } = {}) => {
