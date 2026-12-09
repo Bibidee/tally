@@ -46,3 +46,10 @@ export function Tilt({ children }: { children: ReactNode }) {
   const leave = () => { if (ref.current) ref.current.style.transform = ''; };
   return <div ref={ref} className="tilt" onPointerMove={move} onPointerLeave={leave}>{children}</div>;
 }
+
+/** Headline whose words rise into view. */
+export function WordRise({ text, className = '' }: { text: string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null); const [on, setOn] = useState(false);
+  useEffect(() => { const el = ref.current; if (!el) return; const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setOn(true); io.disconnect(); } }, { threshold: 0.3 }); io.observe(el); return () => io.disconnect(); }, []);
+  return <span ref={ref} className={`wordrise ${on ? 'in' : ''} ${className}`} aria-label={text}>{text.split(' ').map((w, i) => <span key={i} aria-hidden><span><i style={{ '--wd': `${i * 60}ms` } as CSSProperties}>{w}</i></span>{' '}</span>)}</span>;
+}
