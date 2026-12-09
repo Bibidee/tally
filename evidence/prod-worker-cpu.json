@@ -1,0 +1,118 @@
+{
+  "kind": "production-worker-measurement",
+  "note": "Measured against the PRODUCTION Cloudflare Worker (free plan) with real mainnet data. Payments were prepared and SIMULATED against mainnet; nothing was signed or broadcast. CPU comes from Cloudflare GraphQL analytics (workersInvocationsAdaptive, per-minute quantiles), wall time from the client.",
+  "measuredAt": "2026-12-09T19:37Z-19:43Z",
+  "worker": "tally-api",
+  "versionId": "553dc138-987e-419b-98ca-0f499b7f1c9f",
+  "script": "scripts/prod-cpu.mjs + scripts/cf-cpu.sh",
+  "operations": [
+    {
+      "op": "wallet analysis (cold, Jupiter+CoinGecko+Helius)",
+      "wallMsClient": [
+        2378,
+        1248,
+        1978
+      ],
+      "note": "first call per wallet; repeats are served from the 20s cache (145-487ms)"
+    },
+    {
+      "op": "payment preparation, direct USDC (builds, validates, simulates on mainnet, asserts post-state)",
+      "wallMsClient": [
+        802,
+        585,
+        450,
+        707,
+        609,
+        590
+      ],
+      "simulationOk": true,
+      "minuteBucket": "19:40",
+      "cpuMs": {
+        "p50": 6.0,
+        "p99": 28.6
+      },
+      "requestsInBucket": 10
+    },
+    {
+      "op": "payment preparation, SOL->USDC Jupiter swap (solve + validate + simulate + assert)",
+      "wallMsClient": [
+        4409,
+        530,
+        820,
+        682,
+        621
+      ],
+      "simulationOk": true,
+      "minuteBucket": "19:41",
+      "cpuMs": {
+        "p50": 5.1,
+        "p99": 44.0
+      },
+      "requestsInBucket": 12,
+      "note": "bucket also contains one wallet analysis"
+    },
+    {
+      "op": "Earn deposit instruction construction + simulation",
+      "wallMsClient": [
+        356,
+        332
+      ],
+      "simulationOk": true,
+      "minuteBucket": "19:42",
+      "cpuMs": {
+        "p50": 25.9,
+        "p99": 40.5
+      },
+      "requestsInBucket": 8
+    },
+    {
+      "op": "Earn withdraw construction",
+      "status": "not measurable: the public funded wallet used has no Earn position (422 NO_POSITION by design)"
+    }
+  ],
+  "allMinutes": {
+    "19:37": {
+      "requests": 36,
+      "cpuMs": {
+        "p50": 4.4,
+        "p99": 75.5
+      }
+    },
+    "19:38": {
+      "requests": 29,
+      "cpuMs": {
+        "p50": 4.6,
+        "p99": 41.1
+      }
+    },
+    "19:40": {
+      "requests": 10,
+      "cpuMs": {
+        "p50": 6.0,
+        "p99": 28.6
+      }
+    },
+    "19:41": {
+      "requests": 12,
+      "cpuMs": {
+        "p50": 5.1,
+        "p99": 44.0
+      }
+    },
+    "19:42": {
+      "requests": 8,
+      "cpuMs": {
+        "p50": 25.9,
+        "p99": 40.5
+      }
+    }
+  },
+  "outcome": {
+    "statusesObserved": [
+      "success"
+    ],
+    "exceededCpuOrErrors": 0,
+    "invocationsObserved": "about 130"
+  },
+  "interpretation": "Cloudflare documents a 10 ms CPU limit per invocation on the free plan. Most requests are 2-6 ms, but payment preparation p99 is 29-44 ms and Earn construction p50 is about 26 ms. No invocation was rejected (all status=success, zero errors) across about 130 invocations, so no blocker is established and the free plan is retained. The margin is not guaranteed by documentation: if Cloudflare starts enforcing, the first remedy is Workers Paid ($5/month), which is outside the zero-budget constraint."
+}

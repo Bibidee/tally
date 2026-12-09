@@ -35,18 +35,18 @@ In restricted sandboxes where `workerd` cannot reach the internet, run the same 
 ## Tests
 | Command | What it proves | Count |
 |---|---|---|
-| `npm test` | Offline: money math, valuation, planner, adversarial transaction validator, reconciliation, API, adapters | 109 |
+| `npm test` | Offline: money math, valuation, planner (earmarks), adversarial transaction validator, post-state assertions, reconciliation, invoice reservation races, submit path, Privy, fraud rules, API, adapters | 176 |
 | `npm run test:live` | Live read-only: real CoinGecko/Helius/Jupiter; mainnet **simulation** of a payment (nothing broadcast) | 10 |
 | `npm run test:fork` | **Surfpool mainnet fork** execution with local keypairs through the real API (see evidence below) | 7 |
 | `npm run validate:providers` | Live provider/key validation → `evidence/provider-validation.json` |, |
 | `npm run test:e2e` | Playwright responsive/a11y smoke at 320/390/768/1024/1440 against a running web+API |, |
 
 ## What is and is not proven (read this)
-See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md). In short: swap-plus-settlement, Earn and rollback were executed on a **Surfpool fork of
+See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) and [`docs/EVIDENCE.md`](docs/EVIDENCE.md) (offline vs mainnet simulation vs fork execution vs mainnet settlement). In short: swap-plus-settlement, Earn and rollback were executed on a **Surfpool fork of
 mainnet state**, not on mainnet. No real-funds mainnet transaction has been made by this build. Browser Privy login/signing and the
 production deployments are listed with their exact status in [`PROGRESS.md`](PROGRESS.md).
 
 ## Docs
-[ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) · [COINGECKO](docs/COINGECKO.md) · [TESTING](docs/TESTING.md) · [DEPLOYMENT](docs/DEPLOYMENT.md) · [LIMITATIONS](docs/LIMITATIONS.md)
+[ARCHITECTURE](docs/ARCHITECTURE.md) · [EVIDENCE](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [SECURITY](docs/SECURITY.md) · [COINGECKO](docs/COINGECKO.md) · [TESTING](docs/TESTING.md) · [DEPLOYMENT](docs/DEPLOYMENT.md) · [LIMITATIONS](docs/LIMITATIONS.md)
 
 Market data by [CoinGecko](https://www.coingecko.com/en/api). Not financial advice; values are estimates, rates are variable, Earn is not insured.

@@ -1,0 +1,13 @@
+# What each piece of evidence actually proves
+
+Three different levels of evidence exist in this repository. They are never interchangeable.
+
+| Level | What happened | Where | Is it mainnet settlement? |
+|---|---|---|---|
+| **A. Offline** | Deterministic unit and integration tests: money math, validator, reconciliation, invoice reservation, risk rules, Privy token handling. Local fake JSON-RPC node, local keypairs. | `npm test` (176) | No |
+| **B. Mainnet simulation** | A transaction is built, validated and *simulated* against live mainnet state (`simulateTransaction`). Nothing is signed by a user or broadcast. Post-state is asserted. Includes the production Worker measurement. | `npm run test:live` (10), `evidence/prod-worker-cpu.json`, `scripts/prod-cpu.mjs` | No. Simulation does not guarantee execution |
+| **C. Fork execution** | Real signed transactions executed on a **local Surfpool fork** of mainnet state, with Jupiter quotes and Lend programs real. | `npm run test:fork` (7), `evidence/surfpool-fork.json` | No. Settlement happened on a local fork |
+| **D. Mainnet settlement** | A real transaction, signed by a real wallet, confirmed on mainnet and reconciled. | none | **Not done by this build. No such transaction exists.** |
+
+`evidence/surfpool-fork.json` says in its own header that settlement occurred on a fork. `evidence/prod-worker-cpu.json` says nothing was broadcast.
+Reconciliation code treats a signature as a receipt only after trusted RPC shows matching balance deltas; that logic is exercised at levels A and C only.

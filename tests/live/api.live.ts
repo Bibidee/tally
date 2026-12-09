@@ -110,7 +110,7 @@ describe.skipIf(!live)('live: CoinGecko-led intelligence and real mainnet reads'
     const owner = await login(h); const inv = await (await h.call('/v1/invoices', { method: 'POST', headers: owner.auth, json: { title: 'x', recipient: owner.address, mode: 'usdc_fixed', usdcBase: '1000000' } })).json() as any;
     const broke = Keypair.generate().publicKey.toBase58();
     const r = await h.call('/v1/quotes', { method: 'POST', json: { invoiceId: inv.id, payer: broke, inputMint: MAINNET.usdc.mint } }); expect(r.status).toBe(422);
-    expect(((await r.json()) as any).error.code).toMatch(/SIMULATION_FAILED|NO_BALANCE/);
+    expect(((await r.json()) as any).error.code).toMatch(/NO_SOL_FOR_FEES|SIMULATION_FAILED|NO_BALANCE/);
     if (richUsdc >= 1_000_000n) {
       const ok = await h.call('/v1/quotes', { method: 'POST', json: { invoiceId: inv.id, payer: rich, inputMint: MAINNET.usdc.mint } }); const b = await ok.json() as any; expect(ok.status, JSON.stringify(b)).toBe(200);
       const tx = VersionedTransaction.deserialize(Buffer.from(b.unsignedTransaction, 'base64')); const last = tx.message.compiledInstructions.at(-1)!; const keys = tx.message.staticAccountKeys;
