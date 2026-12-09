@@ -3,22 +3,22 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
-import { IllGap, IllSwap, IllPlan, IllInvoice, IllEarn, IllActivity, IllAmount, IllReview, IllSign, IllVerified } from '@/components/Illustrations';
+import { VizGap, VizPay, VizPlan, VizInvoice, VizEarn, VizActivity } from '@/components/Illustrations';
 
-const TILES = [
-  ['My Money', 'Know the real number', 'Reference value from CoinGecko beside what you can actually convert today — with liquidity, holder and volatility evidence behind every figure.', IllGap, 'w3'],
-  ['Pay', 'Pay exactly, from anything', 'Pay a USDC request from SOL or another token. The swap and the exact USDC transfer are one atomic transaction you sign.', IllSwap, 'w3'],
-  ['Plan', 'Bills in your currency', 'Add bills in NGN or any currency and see which are covered by money you can actually spend.', IllPlan, 'w3'],
-  ['Get Paid', 'Request, share, verify', 'A USDC request with a QR code and public checkout link. Settlement is verified on-chain, never assumed.', IllInvoice, 'w3'],
-  ['Earn', 'Put idle USDC to work', 'Deposit into Jupiter Lend and withdraw again. Rates are variable and risks are stated plainly.', IllEarn, ''],
-  ['Activity', 'Every action reconciled', 'A signature alone is not a receipt. TALLY checks each action against mainnet.', IllActivity, 'w4'],
+const FEATS = [
+  ['My Money', 'Know the real number', 'Reference value from CoinGecko beside what you can actually convert today, with liquidity, holder and volatility evidence behind each figure.', VizGap],
+  ['Pay', 'Pay exactly, from anything', 'Pay a USDC request from SOL or another token. The swap and the exact transfer are one atomic transaction you sign.', VizPay],
+  ['Plan', 'Bills in your currency', 'Add bills in NGN or any currency and see which are covered by money you can actually spend.', VizPlan],
+  ['Get Paid', 'Request, share, verify', 'A USDC request with a QR code and public checkout link. Settlement is verified on-chain, never assumed.', VizInvoice],
+  ['Earn', 'Put idle USDC to work', 'Deposit into Jupiter Lend and withdraw again. Rates are variable and risks are stated plainly.', VizEarn],
+  ['Activity', 'Every action reconciled', 'A signature alone is not a receipt. TALLY checks each action against mainnet.', VizActivity],
 ] as const;
 
-const STEPS = [
-  ['01', 'Start with the amount', 'Type what you owe, in any currency. TALLY ranks every asset by whether it can really cover it.', IllAmount],
-  ['02', 'Review exact terms', 'See the route, the minimum guaranteed output and fees before anything is built. Nothing hidden.', IllReview],
-  ['03', 'Sign in your own wallet', 'You sign. TALLY never holds your keys or funds, and never signs and sends for you.', IllSign],
-  ['04', 'Verified on-chain', 'Status moves from pending to confirmed to finalized only when mainnet says so.', IllVerified],
+const FLOW = [
+  ['Amount', 'Type what you owe, in any currency. Assets are ranked by whether they can really cover it.', 'Ranked'],
+  ['Review', 'See the route, guaranteed minimum output and fees before anything is built.', 'Exact terms'],
+  ['Sign', 'You sign in your own wallet. TALLY never holds keys or funds.', 'You sign'],
+  ['Verify', 'Pending, confirmed, finalized: only when mainnet says so.', 'On-chain'],
 ] as const;
 
 export default function Landing() {
@@ -28,51 +28,52 @@ export default function Landing() {
   return (<>
     <section className="hero">
       <div>
-        <span className="eyebrow" style={{ color: '#BFE3A0' }}><b style={{ background: 'rgba(255,255,255,.12)', color: '#D8F2B8' }}>SOLANA</b>Personal finance</span>
-        <h1>See what your on-chain money is <em>really</em> worth.</h1>
-        <p className="lead">Market data from CoinGecko shows what your assets are worth in your own currency. Live Jupiter routes show what you can actually spend. Then plan, get paid, pay exactly and earn — all signed by you.</p>
-        <div className="row actions" style={{ marginTop: '1.4rem' }}>{cta}<a className="btn ghost" href="#explore">Explore an address</a></div>
-        <div className="chips" style={{ marginTop: '1.6rem' }}>{['CoinGecko-led values', 'Atomic swap + pay', 'Non-custodial'].map(c => <span className="chip" key={c}>{c}</span>)}</div>
-        <p className="mono-foot">Mainnet only · You sign everything · Early access cap 10,000 USDC / tx</p>
+        <span className="eyebrow">Personal finance · Solana</span>
+        <h1>What your on-chain money is <mark>really</mark> worth.</h1>
+        <p className="lead">CoinGecko shows what your assets are worth in your own currency. Live Jupiter routes show what you can actually spend. Then plan, get paid, pay exactly and earn, all signed by you.</p>
+        <div className="row actions" style={{ marginTop: '1.5rem' }}>{cta}<a className="btn secondary" href="#explore">Explore an address</a></div>
+        <p className="mono-foot">Mainnet only · Non-custodial · Early-access cap 10,000 USDC per tx</p>
       </div>
-      <aside className="glass" aria-label="Illustrative example, not live data">
-        <div className="k">Example · not live data</div>
-        <div className="k" style={{ marginTop: '1rem' }}>Reference value</div><div className="v">$1,240.00</div>
-        <div className="meter"><i style={{ width: '100%' }} /></div>
-        <div className="k">Accessible today</div><div className="v" style={{ color: 'var(--lime)' }}>$968.40</div>
-        <div className="meter"><i style={{ width: '78%' }} /></div>
-        <div className="chips"><span className="chip">Thin liquidity: 1 asset</span><span className="chip">Concentrated holders</span></div>
+      <aside className="receipt" aria-label="Illustrative example, not live data">
+        <span className="stamp">Example</span>
+        <div className="tag"><span>TALLY · Wallet summary</span><span>Not live data</span></div>
+        <div className="line"><span>Reference value</span><b>$1,240.00</b></div>
+        <div className="bars"><i className="a" style={{ width: '100%' }} /><i className="b" style={{ width: '78%' }} /></div>
+        <div className="line"><span>Accessible today</span><b>$968.40</b></div>
+        <div className="gap"><span>Gap</span><b>−$271.60</b></div>
+        <div className="chips" style={{ marginTop: '1rem' }}><span className="chip">Thin liquidity · 1 asset</span><span className="chip">Concentrated holders</span></div>
       </aside>
     </section>
+    <div className="rule" aria-hidden />
 
     <section className="section" aria-labelledby="h-features">
-      <span className="eyebrow"><b>01</b>What TALLY does</span>
-      <h2 id="h-features">One place for money that lives on-chain.</h2>
-      <p className="sub">Six tools, one honest number. Everything is read from public data and executed only when you sign.</p>
-      <div className="bento">{TILES.map(([tag, t, d, Ill, w]) => <article className={`tile ${w}`} key={tag}><div className="art"><Ill /></div><div className="body"><span className="tag">{tag}</span><h3>{t}</h3><p>{d}</p></div></article>)}</div>
+      <span className="eyebrow">What TALLY does</span>
+      <h2 id="h-features">One ledger for money that lives on-chain.</h2>
+      <p className="sub">Six tools, one honest number. Everything is read from public data and executed only when you sign. Figures below are examples.</p>
+      <div className="feat">{FEATS.map(([tag, t, d, Viz], i) => <div className="row3" key={tag}><span className="no">{String(i + 1).padStart(2, '0')} / {tag}</span><div><h3>{t}</h3><p>{d}</p></div><div className="viz"><Viz /></div></div>)}</div>
     </section>
 
     <section className="section" aria-labelledby="h-flow">
-      <span className="eyebrow"><b>02</b>How paying works</span>
+      <span className="eyebrow">How paying works</span>
       <h2 id="h-flow">Amount first. Nothing hidden.</h2>
-      <div className="steps">{STEPS.map(([n, t, d, Ill]) => <article className="step" key={n}><div><span className="n">STEP {n}</span><h3>{t}</h3><p className="muted">{d}</p></div><div className="art"><Ill /></div></article>)}</div>
+      <div className="flow">{FLOW.map(([t, d, st], i) => <div key={t}><span className="n">{i + 1}</span><h3>{t}</h3><p>{d}</p><span className="state">{st}</span></div>)}</div>
     </section>
 
     <section className="section" aria-labelledby="h-cg">
-      <span className="eyebrow"><b>03</b>CoinGecko intelligence</span>
-      <h2 id="h-cg">Prices are not the same as value you can use.</h2>
+      <span className="eyebrow">CoinGecko intelligence</span>
+      <h2 id="h-cg">A price is not the same as value you can use.</h2>
       <p className="sub">CoinGecko supplies the reference layer. TALLY combines it with live routes to show the gap.</p>
       <div className="stats">{[['Prices', 'In 40+ currencies, including NGN'], ['Liquidity', 'Depth and volume behind each token'], ['Holders', 'Concentration risk, flagged'], ['Volatility', 'Recent movement, in plain words']].map(([t, d]) => <div className="stat-tile" key={t}><div className="big">{t}</div><p className="muted small" style={{ margin: '.4rem 0 0' }}>{d}</p></div>)}</div>
     </section>
 
     <section className="section" aria-labelledby="h-trust">
-      <span className="eyebrow"><b>04</b>Trust</span>
+      <span className="eyebrow">Trust</span>
       <h2 id="h-trust">Built to be checked, not trusted.</h2>
-      <ul className="checks" style={{ padding: 0 }}>{['Non-custodial: you sign every transaction', 'Transaction validated against a program allowlist before you sign', 'Exact USDC amount enforced on-chain', 'Receipts reconciled against mainnet, not assumed', 'Reference-currency amounts are denominations; recipients receive USDC', 'Estimates, not guarantees. Not financial advice.'].map(c => <li key={c}><span className="ic" aria-hidden>✓</span><span>{c}</span></li>)}</ul>
+      <ul className="checks">{['Non-custodial: you sign every transaction', 'Transactions validated against a program allowlist before you sign', 'Exact USDC amount enforced on-chain', 'Receipts reconciled against mainnet, not assumed', 'Reference-currency amounts are denominations; recipients receive USDC', 'Estimates, not guarantees. Not financial advice.'].map(c => <li key={c}><span className="ic" aria-hidden>✓</span><span>{c}</span></li>)}</ul>
     </section>
 
     <section id="explore" className="section dark" aria-labelledby="h-explore">
-      <span className="eyebrow" style={{ color: '#BFE3A0' }}>Read-only</span>
+      <span className="eyebrow">Read-only</span>
       <h2 id="h-explore">Explore any public address.</h2>
       <p className="sub">No sign-in. See how CoinGecko-led analysis values a wallet.</p>
       <form onSubmit={go} noValidate style={{ marginTop: '1.4rem', maxWidth: 560 }}>
