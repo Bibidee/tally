@@ -1,0 +1,106 @@
+{
+  "kind": "production-api-journey",
+  "at": "2026-12-10T10:20:13.717Z",
+  "note": "Throwaway keypair; no funds; nothing broadcast; payer address is a public funded wallet used read-only for quotes.",
+  "steps": [
+    {
+      "name": "external-wallet sign-in by signed challenge",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "name": "create weekly and monthly bills",
+      "ok": true,
+      "detail": [
+        201,
+        201
+      ]
+    },
+    {
+      "name": "30-day calendar lists every weekly repeat",
+      "ok": true,
+      "detail": {
+        "weeklyOccurrences": 5,
+        "total": 6,
+        "upcoming30Minor": "5730"
+      }
+    },
+    {
+      "name": "empty wallet is \"unknown/at risk\", never fake coverage",
+      "ok": true,
+      "detail": [
+        "at_risk",
+        "at_risk"
+      ]
+    },
+    {
+      "name": "earmark create, read back, clear",
+      "ok": true,
+      "detail": [
+        200,
+        1
+      ]
+    },
+    {
+      "name": "recurring bill rolls forward once; a stale repeat is refused",
+      "ok": true,
+      "detail": {
+        "next": "2026-12-19",
+        "repeat": 409
+      }
+    },
+    {
+      "name": "create payment request",
+      "ok": true,
+      "detail": 201
+    },
+    {
+      "name": "pay page data (state, notice, no recovery lock)",
+      "ok": true,
+      "detail": "pending"
+    },
+    {
+      "name": "affordability for a public funded address (live Jupiter + CoinGecko, read-only)",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "summary": "5 assets can fund this on their own.",
+        "candidates": [
+          "USDC:direct",
+          "SOL:individually_fundable",
+          "EURC:individually_fundable",
+          "JUP:individually_fundable",
+          "SCY:individually_fundable"
+        ],
+        "commitments": "57324670"
+      }
+    },
+    {
+      "name": "unsigned quote carries the first-time-recipient acknowledgement warning",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "warnings": [
+          "FIRST_TIME_RECIPIENT",
+          "NEW_RECIPIENT_ACCOUNT",
+          "NEW_REQUESTER"
+        ],
+        "simulationOk": true
+      }
+    },
+    {
+      "name": "Earn market read, verified on chain",
+      "ok": true
+    },
+    {
+      "name": "Earn position read (public address)",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "name": "cleanup: delete throwaway user and its data",
+      "ok": true,
+      "detail": 200
+    }
+  ]
+}

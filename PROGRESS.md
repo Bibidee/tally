@@ -30,6 +30,14 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 - [ ] CPU targets (p50 below 5 ms, p99 below 8 ms) NOT met; edge p50 about 18 ms after this release (see `docs/CPU.md`). Partial and full withdrawal edge CPU still needs an authorised wallet with an Earn position
 - [ ] Owner actions that cannot be done from here: rotate the credentials pasted in chat, delete the Cloudflare `tally-deploy` token, remove stale Privy origins; eligibility review for any jurisdiction is the team's decision and no geographic restriction has been circumvented
 
+## Final release-readiness pass (2026-12-10)
+- [x] Receipt finality is monotonic (SQL `CASE` upsert + guarded state updates; a stale confirmed reconciler cannot overwrite finalized); orphan recovery fails closed when blockhash lifetime or chain height is unknown; recovery tested across RPC lag, timeouts, forks and concurrent reconcilers
+- [x] The "about two minutes" lock claim is gone. `/v1/pay/:id` returns `recovery` (why locked, chain-derived release height, labelled estimate, rechecked on every refresh and every 5 minutes) and the pay page shows it
+- [x] Measured on the edge: wallet analysis p50 7.6 ms, plan 28 ms, affordability 10 to 11 ms, 0 errors; local subrequest counts for submission, reconciliation, affordability, planning (`docs/CPU.md`). No fallback justified
+- [x] Production API journey 13 of 13 (external-wallet sign-in, recurring bills, 30-day calendar, earmarks, rollover, invoice, affordability, first-time-recipient warning, Earn reads, cleanup); production responsive e2e 50 of 50; demo rehearsed (`evidence/demo-rehearsal.json`)
+- [x] Jupiter support confirmations recorded (ExactOut not recommended; mainnet-only; no restriction for Nigerian users or Cloudflare Workers). Architecture unchanged
+- [ ] NOT verified (needs your hands, see `docs/OWNER_ACTIONS.md`): signed-in UI journeys with the embedded and external wallets on desktop and phones, wallet signing, first-time-recipient UI with a real signed-in browser, partial/full Earn withdrawal CPU, credential rotation, first real mainnet payment
+
 ## Outstanding (not claimed)
 - [ ] No real mainnet settlement exists (evidence level D). Mainnet payments are simulated and fork-tested only
 - [x] Privy sign-in automated on production with a Privy test account (`npm run test:e2e:login`): modal, code step, authenticated Worker calls (200), embedded wallet address shown. Signing and external wallets are still not automated

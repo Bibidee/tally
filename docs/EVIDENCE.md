@@ -11,3 +11,7 @@ Three different levels of evidence exist in this repository. They are never inte
 
 `evidence/surfpool-fork.json` says in its own header that settlement occurred on a fork. `evidence/prod-worker-cpu.json` says nothing was broadcast.
 Reconciliation code treats a signature as a receipt only after trusted RPC shows matching balance deltas; that logic is exercised at levels A and C only.
+
+
+## Evidence added in the final pass (2026-12-10)
+`evidence/production-journey.json` (level B/A: production API journey, throwaway key, nothing broadcast), `evidence/demo-rehearsal.json` (each demo claim tagged with its level; level D recorded as absent), `evidence/ops-measurement.json` and `evidence/cf-ops-windows*.json` (CPU and subrequests, `docs/CPU.md`), `evidence/after-hardening/` (BlockhashNotFound retry probe and CPU). The deployed Worker is version 38ad2fb9 and corresponds to main at the commit that contains this note; the fork evidence was regenerated with Surfpool 1.9.0 and says it is not mainnet.

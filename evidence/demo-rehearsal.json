@@ -1,0 +1,106 @@
+{
+  "kind": "demo-rehearsal",
+  "at": "2026-12-10T10:20:15.183Z",
+  "note": "Read-only against production. Levels: A offline, B mainnet read/simulation, C fork, D mainnet settlement.",
+  "claims": [
+    {
+      "level": "B",
+      "claim": "Live CoinGecko and Solana (Helius) providers are healthy and CoinGecko attribution is present",
+      "ok": true,
+      "proof": {
+        "helius": true,
+        "coingecko": true,
+        "attribution": "Data provided by CoinGecko"
+      }
+    },
+    {
+      "level": "B",
+      "claim": "Reference value (CoinGecko) is shown next to accessible value (live Jupiter quotes) with provenance",
+      "ok": true,
+      "proof": {
+        "referenceTotalMicroUsd": "1432770322849020",
+        "accessibleMicroUsd": "1404912671982949",
+        "naiveSpotMicroUsd": "1432770322849020",
+        "completeness": "partial",
+        "provenance": [
+          "helius",
+          "coingecko",
+          "coingecko",
+          "coingecko",
+          "coingecko",
+          "coingecko",
+          "coingecko",
+          "coingecko",
+          "coingecko",
+          "jupiter"
+        ]
+      }
+    },
+    {
+      "level": "B",
+      "claim": "CoinGecko evidence explains a holding (EURC)",
+      "ok": true,
+      "proof": {
+        "flags": [
+          "no_route",
+          "thin_liquidity",
+          "low_volume",
+          "concentrated_holders"
+        ],
+        "evidenceKeys": [
+          "mint",
+          "poolLiquidityUsd",
+          "topPoolLiquidityUsd",
+          "poolCount",
+          "volume24hUsd",
+          "poolNames",
+          "name",
+          "symbol"
+        ],
+        "price": {
+          "usd": "1086383720328507600e-18",
+          "updatedAt": "2026-12-10T10:19:50.000Z",
+          "change24hPct": -0.024387210881808296
+        }
+      }
+    },
+    {
+      "level": "B",
+      "claim": "Earn market rate, liquidity and on-chain cross-check are read live",
+      "ok": true,
+      "proof": {}
+    },
+    {
+      "level": "C",
+      "claim": "Swaps and Earn settle on a LOCAL FORK (not mainnet), with the exact USDC amount and rollback on a drained payer",
+      "ok": true,
+      "proof": {
+        "surfpoolVersion": "1.9.0",
+        "scenarios": [
+          "direct USDC",
+          "SOL swap + settle",
+          "USDT swap + settle",
+          "BONK swap + settle",
+          "adversarial",
+          "rollback",
+          "earn deposit+withdraw"
+        ],
+        "note": "Settlement occurred on a local Surfpool fork of mainnet state. It is NOT a mainnet transaction."
+      }
+    },
+    {
+      "level": "A",
+      "claim": "Tampered, substituted, modified and replayed submissions are refused; recovery never releases a possibly-landing payment",
+      "ok": true,
+      "proof": {
+        "tests": "tests/recovery.test.ts, tests/submit.test.ts, tests/earn-semantic.test.ts, tests/txvalidator.test.ts (offline, real signed bytes, local fake RPC)"
+      }
+    },
+    {
+      "level": "D",
+      "claim": "A confirmed MAINNET settlement",
+      "ok": false,
+      "proof": "none exists. The demo must not claim one. First real payment is gated on the owner checklist (docs/OWNER_ACTIONS.md)."
+    }
+  ]
+}

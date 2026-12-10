@@ -90,3 +90,37 @@ A withdrawal for an address with no position reads the position and rejects with
 
 ### Verdict
 The CPU problem is **not resolved**. Free-plan CPU (10 ms) is exceeded by deposit and withdrawal preparation, before and after. Railway is not adopted: nothing has been shown that requires leaving Cloudflare Free for correctness, and no invocation has been rejected for exceeding CPU in any measurement.
+
+## Final release-readiness measurements (2026-12-10, Worker 38ad2fb9)
+
+No SDK modification was pursued. Jupiter developer support has confirmed ExactOut is not recommended, their protocols are mainnet-only, and there is no restriction for Nigerian users or Cloudflare Workers (provider statement relayed by the owner); the architecture already matched and did not change.
+
+### Edge CPU on Cloudflare Free (production, throwaway user, no funds, nothing broadcast)
+Each operation was driven alone for 14 requests (`scripts/prod-ops-window.mjs`) and read back from Cloudflare's per-minute analytics (`evidence/cf-ops-windows.json`; request windows in `evidence/cf-ops-windows-requests.jsonl`). Minute buckets also contain a few sign-in and cleanup calls, so read them as approximate; p99 over about 15 requests is close to the maximum and includes cold isolates. 0 errors, 0 rejected invocations, every request returned 200.
+
+| Operation | CPU p50 (ms) | CPU p99 (ms) | Wall p50 (ms) |
+|---|---|---|---|
+| Wallet analysis (`/v1/wallet`, CoinGecko valuation + Jupiter quotes) | 7.6 | 108 (one cold minute) | ~280 |
+| Plan coverage, one linked wallet (`/v1/plan/coverage`) | 28 | 56 | ~390 |
+| Affordability (`/v1/affordability`, live quotes) | 10 to 11 | 17 to 39 | ~540 |
+| Earn deposit preparation (earlier, same Worker family) | about 18 | about 67 | not recorded |
+
+Plan coverage with **three** linked wallets could not be measured on the edge (linking more wallets needs a signature from each). Locally it ran at roughly twice the single-wallet cost.
+
+### Submission validation, scheduled reconciliation, multi-wallet planning (local, reproducible)
+`scripts/measure-ops.ts` (`evidence/ops-measurement.json`). Local Node CPU is a PROXY: it includes the in-process D1 shim and TLS through the sandbox proxy, which Workers do not bill as CPU, so these numbers overstate Worker CPU for network-heavy operations. Their reliable use is **subrequest counts** and relative cost.
+
+| Operation | Local CPU warm median | Subrequests per run |
+|---|---|---|
+| Submission validation (real signed bytes, signature check, atomic reservation, local fake RPC) | 11.3 ms | 2 (block height, broadcast) |
+| Scheduled reconciliation, 8 landed payments | 19.7 ms | 16 (2 per attempt); finality tracking adds at most 4 attempts, orphan recovery at most 5 invoices, so the worst tick is about 35, under the Free limit of 50 |
+| Affordability (wallet analysis + sized candidates, real providers) | 167 ms (mostly TLS and the D1 shim) | 6 with warm provider caches |
+| Multi-wallet planning, 3 wallets (real providers) | 311 ms (same caveat) | 7 with warm caches |
+
+**Subrequest risk, stated plainly:** the measured counts above are with warm CoinGecko and wallet caches. A cold plan with three heavily-held wallets is bounded by design (3 wallets, 5 quotes and 6 evidence reads per wallet, one position read each) but the analytic worst case can approach or exceed the Free limit of 50. It has not been observed to fail. If it ever does, the fix is to reduce the per-wallet quote budget for multi-wallet plans, not to add infrastructure.
+
+### Zero-budget fallback decision
+**Not justified, nothing added.** Across every production window in this work, no invocation errored or was rejected for CPU, and wall time is dominated by upstream providers. A fallback (for example Railway) would be a new moving part holding the same secrets and would not fix upstream latency. Revisit only if Cloudflare starts returning CPU-limit errors (error 1102) or subrequest-limit errors, which are logged by the Worker.
+
+### Still not measured
+Partial and full Earn withdrawal construction on the edge (no authorised wallet with a position; see `docs/OWNER_ACTIONS.md` section 3). Cold versus warm isolate CPU cannot be separated with the analytics API.

@@ -1,0 +1,99 @@
+{
+  "kind": "cloudflare-invocation-cpu",
+  "script": "tally-api",
+  "since": "2026-12-10T10:20:00Z",
+  "until": "2026-12-10T10:29:30Z",
+  "rows": [
+    {
+      "minute": "2026-12-10T10:20:00Z",
+      "status": "success",
+      "requests": 30,
+      "errors": 0,
+      "subrequests": 196,
+      "cpuP50Ms": 7.61,
+      "cpuP75Ms": 19.35,
+      "cpuP99Ms": 108.47,
+      "cpuP999Ms": 108.47,
+      "wallP50Ms": 223.57,
+      "wallP99Ms": 9338.42
+    },
+    {
+      "minute": "2026-12-10T10:21:00Z",
+      "status": "success",
+      "requests": 19,
+      "errors": 0,
+      "subrequests": 154,
+      "cpuP50Ms": 28.51,
+      "cpuP75Ms": 43.42,
+      "cpuP99Ms": 63.93,
+      "cpuP999Ms": 63.93,
+      "wallP50Ms": 361.46,
+      "wallP99Ms": 422.67
+    },
+    {
+      "minute": "2026-12-10T10:22:00Z",
+      "status": "success",
+      "requests": 14,
+      "errors": 0,
+      "subrequests": 144,
+      "cpuP50Ms": 10.17,
+      "cpuP75Ms": 27.8,
+      "cpuP99Ms": 37.52,
+      "cpuP999Ms": 37.52,
+      "wallP50Ms": 255.34,
+      "wallP99Ms": 10160.13
+    },
+    {
+      "minute": "2026-12-10T10:23:00Z",
+      "status": "success",
+      "requests": 8,
+      "errors": 0,
+      "subrequests": 86,
+      "cpuP50Ms": 9.32,
+      "cpuP75Ms": 13.57,
+      "cpuP99Ms": 37.27,
+      "cpuP999Ms": 37.27,
+      "wallP50Ms": 372.57,
+      "wallP99Ms": 6860.32
+    },
+    {
+      "minute": "2026-12-10T10:25:00Z",
+      "status": "success",
+      "requests": 18,
+      "errors": 0,
+      "subrequests": 166,
+      "cpuP50Ms": 28.16,
+      "cpuP75Ms": 32.06,
+      "cpuP99Ms": 56.21,
+      "cpuP999Ms": 56.21,
+      "wallP50Ms": 385.72,
+      "wallP99Ms": 532.9
+    },
+    {
+      "minute": "2026-12-10T10:27:00Z",
+      "status": "success",
+      "requests": 11,
+      "errors": 0,
+      "subrequests": 113,
+      "cpuP50Ms": 11.35,
+      "cpuP75Ms": 19.92,
+      "cpuP99Ms": 39.3,
+      "cpuP999Ms": 39.3,
+      "wallP50Ms": 711.87,
+      "wallP99Ms": 6627.74
+    },
+    {
+      "minute": "2026-12-10T10:28:00Z",
+      "status": "success",
+      "requests": 7,
+      "errors": 0,
+      "subrequests": 46,
+      "cpuP50Ms": 9.76,
+      "cpuP75Ms": 10.71,
+      "cpuP99Ms": 17.01,
+      "cpuP999Ms": 17.01,
+      "wallP50Ms": 280.88,
+      "wallP99Ms": 4041.28
+    }
+  ]
+}
