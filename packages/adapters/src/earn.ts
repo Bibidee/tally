@@ -65,12 +65,12 @@ export async function prepareEarn(a: { rpc: MainnetRpc; connection: Connection; 
     : await getWithdrawIxs({ amount: new BN(amount.toString()), ...common });
   const bh = await a.rpc.latestBlockhash('confirmed');
   const msg = new TransactionMessage({ payerKey: owner, recentBlockhash: bh.blockhash, instructions: built.ixs }).compileToV0Message();
-  const spec: EarnIntentSpec = { owner: a.owner, action: a.action, asset: MAINNET.usdc.mint, fToken: MAINNET.earnUsdcFToken, amountBase: amount };
+  const spec: EarnIntentSpec = { owner: a.owner, action: a.action, asset: MAINNET.usdc.mint, fToken: MAINNET.earnUsdcFToken, amountBase: amount, ...(sharesToRedeem !== null ? { shares: sharesToRedeem } : {}) };
   const rep = validateEarnMessage(decode(msg, []), spec);
   const tx = new VersionedTransaction(msg);
   // Serialize exactly once; the RPC and wallet receive the same unsigned bytes.
   const unsignedTxB64 = Buffer.from(tx.serialize()).toString('base64');
-  const sim = await a.rpc.simulateSerialized(unsignedTxB64, [a.owner]);
+  const sim = await a.rpc.simulateSerializedRetrying(unsignedTxB64, [a.owner]);
   return { spec, messageB64: Buffer.from(msg.serialize()).toString('base64'), unsignedTxB64, blockhash: bh.blockhash,
     lastValidBlockHeight: bh.lastValidBlockHeight, simulation: { ok: !sim.value.err, err: sim.value.err, unitsConsumed: sim.value.unitsConsumed }, lendInstructions: rep.lendInstructions };
 }

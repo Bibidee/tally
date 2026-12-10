@@ -166,7 +166,7 @@ const setState = (env: Env, id: string, state: string) => env.DB.prepare('UPDATE
 function rehydratePay(s: any): PaymentIntentSpec {
   return { payer: s.payer, recipient: s.recipient, reference: s.reference, inputMint: s.inputMint, maxInputBase: BigInt(s.maxInputBase), requiredUsdcBase: BigInt(s.requiredUsdcBase), minOutBase: BigInt(s.minOutBase), recentBlockhash: s.recentBlockhash, maxRentLamports: s.maxRentLamports !== undefined ? BigInt(s.maxRentLamports) : undefined };
 }
-function rehydrateEarn(s: any): EarnIntentSpec { return { owner: s.owner, action: s.action, asset: s.asset, fToken: s.fToken, amountBase: BigInt(s.amountBase) }; }
+function rehydrateEarn(s: any): EarnIntentSpec { return { owner: s.owner, action: s.action, asset: s.asset, fToken: s.fToken, amountBase: BigInt(s.amountBase), ...(s.shares !== undefined ? { shares: BigInt(s.shares) } : {}) }; }
 
 /** Reconcile one submitted attempt from trusted RPC. Never marks settled from a signature, simulation or client claim. */
 export async function reconcileAttempt(env: Env, attemptId: string) {

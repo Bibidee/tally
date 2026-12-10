@@ -3,6 +3,7 @@ import { AddressLookupTableAccount, Connection, Keypair, PublicKey, TransactionI
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { MAINNET } from '@tally/contracts';
 import { decode, validateEarnMessage, LEND_PROGRAMS, type EarnIntentSpec } from '@tally/engine';
+import { lendIx } from './helpers/lend';
 import { MainnetRpc } from '../packages/adapters/src/helius';
 import { prepareEarn } from '../packages/adapters/src/earn';
 import { getDepositIxs, getWithdrawIxs, getRedeemIxs, getUserLendingPositionByAsset } from '@jup-ag/lend/earn';
@@ -22,14 +23,9 @@ const spec: EarnIntentSpec = { owner: ownerString, action: 'deposit', asset: ass
 
 // Synthetic instruction bytes, not a claim of real protocol execution. The structural
 // validator is real. Existing live/fork tests must still verify actual SDK instructions.
-function fixture(mint = fToken) {
-  const ata = getAssociatedTokenAddressSync(mint, owner);
-  return [createAssociatedTokenAccountIdempotentInstruction(owner, ata, owner, mint),
-    new TransactionInstruction({ programId: new PublicKey(LEND_PROGRAMS[0]!), keys: [
-      { pubkey: owner, isSigner: true, isWritable: true },
-      { pubkey: ata, isSigner: false, isWritable: true },
-      { pubkey: mint, isSigner: false, isWritable: false },
-    ], data: Buffer.from([17, 23, 42]) })];
+function fixture(kind: 'deposit' | 'withdraw' | 'redeem' = 'deposit', arg = kind === 'redeem' ? 1_900_001n : 1_000_000n) {
+  const ata = getAssociatedTokenAddressSync(fToken, owner);
+  return [createAssociatedTokenAccountIdempotentInstruction(owner, ata, owner, fToken), lendIx(kind, { owner, arg })];
 }
 function mockRpc(err: unknown = null) {
   const calls: any[] = [];
@@ -45,9 +41,9 @@ function mockRpc(err: unknown = null) {
 const params = { connection, owner: ownerString, amountBase: 1_000_000n };
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getDepositIxs).mockResolvedValue({ ixs: fixture(fToken) } as any);
-  vi.mocked(getWithdrawIxs).mockResolvedValue({ ixs: fixture(asset) } as any);
-  vi.mocked(getRedeemIxs).mockResolvedValue({ ixs: fixture(asset) } as any);
+  vi.mocked(getDepositIxs).mockResolvedValue({ ixs: fixture('deposit') } as any);
+  vi.mocked(getWithdrawIxs).mockResolvedValue({ ixs: fixture('withdraw') } as any);
+  vi.mocked(getRedeemIxs).mockResolvedValue({ ixs: fixture('redeem') } as any);
   vi.mocked(getUserLendingPositionByAsset).mockResolvedValue({ lendingTokenShares: '1900001', underlyingAssets: '2000000', underlyingBalance: '2000000' } as any);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -96,6 +92,26 @@ describe('Earn preparation serialization and safety', () => {
     vi.mocked(getDepositIxs).mockResolvedValue({ ixs: [...fixture(), new TransactionInstruction({ programId: new PublicKey(MAINNET.programs.system), keys: [], data: Buffer.alloc(0) })] } as any);
     await expect(prepareEarn({ ...params, rpc, action: 'deposit' })).rejects.toMatchObject({ code: 'PROGRAM_NOT_ALLOWED' });
     expect(calls.map(c => c.method)).toEqual(['getLatestBlockhash']);
+  });
+  it('re-simulates the identical bytes only on BlockhashNotFound, then succeeds', async () => {
+    const seen: any[] = []; let n = 0;
+    const f = vi.fn(async (_u: unknown, init: any) => { const p = JSON.parse(init.body); seen.push(p);
+      const result = p.method === 'getLatestBlockhash' ? { value: { blockhash, lastValidBlockHeight: 1234 } } : { value: { err: ++n <= 2 ? 'BlockhashNotFound' : null, logs: [], unitsConsumed: 1 } };
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: p.id, result })); });
+    const rpc = new MainnetRpc('http://127.0.0.1:8899', f as unknown as typeof fetch);
+    const slept: number[] = []; const b64 = Buffer.from('x').toString('base64');
+    const res = await rpc.simulateSerializedRetrying(b64, [ownerString], { sleep: async ms => { slept.push(ms); } });
+    expect(res.value.err).toBeNull(); expect(seen).toHaveLength(3); expect(slept).toEqual([400, 400]);
+    expect(new Set(seen.map(p => JSON.stringify(p.params))).size).toBe(1); // identical bytes and parameters every time
+    expect(seen[0].params[1]).toMatchObject({ sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed' });
+  });
+  it('gives up after three tries on persistent BlockhashNotFound, and never retries any other error', async () => {
+    const run = async (err: unknown) => { let n = 0; const f = async (_u: unknown, init: any) => { n++; const p = JSON.parse(init.body); return new Response(JSON.stringify({ jsonrpc: '2.0', id: p.id, result: { value: { err, logs: [] } } })); };
+      const rpc = new MainnetRpc('http://127.0.0.1:8899', f as unknown as typeof fetch); const r = await rpc.simulateSerializedRetrying('eA==', [ownerString], { sleep: async () => {} }); return { n, err: r.value.err }; };
+    expect(await run('BlockhashNotFound')).toEqual({ n: 3, err: 'BlockhashNotFound' });
+    expect(await run({ InstructionError: [1, { Custom: 1 }] })).toEqual({ n: 1, err: { InstructionError: [1, { Custom: 1 }] } });
+    expect(await run('AccountNotFound')).toEqual({ n: 1, err: 'AccountNotFound' });
+    expect(await run(null)).toEqual({ n: 1, err: null });
   });
   it('preserves simulation failure and the legacy RPC wrapper', async () => {
     const err = { InstructionError: [1, { Custom: 1 }] };

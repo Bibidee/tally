@@ -1,3 +1,4 @@
+import { lendIx } from './helpers/lend';
 import { describe, it, expect } from 'vitest';
 import {
   Keypair, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction, ComputeBudgetProgram,
@@ -186,7 +187,7 @@ describe('signed message must match the reviewed message', () => {
 describe('earn validation', () => {
   const FT = '9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D'; const owner = payer.publicKey;
   const spec = { owner: owner.toBase58(), action: 'deposit' as const, asset: MAINNET.usdc.mint, fToken: FT, amountBase: 1_000_000n };
-  const lend = (signer = owner) => new TransactionInstruction({ programId: new PublicKey('jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9'), data: Buffer.from([1]), keys: [{ pubkey: signer, isSigner: true, isWritable: true }] });
+  const lend = (signer = owner) => lendIx('deposit', { owner, arg: 1_000_000n, signer });
   it('accepts lending program with owner ATAs', () => {
     const ix = [createAssociatedTokenAccountIdempotentInstruction(owner, ata(owner, new PublicKey(FT)), owner, new PublicKey(FT)), lend()];
     expect(code(() => validateEarnMessage(msg(ix), spec))).toBe('NO_ERROR');

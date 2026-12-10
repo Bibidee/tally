@@ -52,7 +52,20 @@ export class MainnetRpc {
 
   /** Simulate the exact message without sigVerify; request post-state for payer + recipient token accounts. */
   async simulate(tx: VersionedTransaction, accounts: string[]) {
-    return this.simulateSerialized(Buffer.from(tx.serialize()).toString('base64'), accounts);
+    return this.simulateSerializedRetrying(Buffer.from(tx.serialize()).toString('base64'), accounts);
+  }
+
+  /**
+   * Simulate the identical bytes again ONLY when the node answers `BlockhashNotFound`. That answer means the node that served the
+   * simulation had not yet seen a blockhash fetched from another node at `confirmed` commitment (measured at about 6% of requests).
+   * Nothing is relaxed: same bytes, same parameters (no blockhash replacement, no signature skipping beyond the existing sigVerify:false),
+   * any other error is returned immediately, and after `attempts` tries the last answer is returned as a failure.
+   */
+  async simulateSerializedRetrying(b64: string, accounts: string[], o: { attempts?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> } = {}) {
+    const attempts = o.attempts ?? 3, delayMs = o.delayMs ?? 400, sleep = o.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
+    let res = await this.simulateSerialized(b64, accounts);
+    for (let i = 1; i < attempts && res.value.err === 'BlockhashNotFound'; i++) { await sleep(delayMs); res = await this.simulateSerialized(b64, accounts); }
+    return res;
   }
 
   /** Internal preparation path: simulate the same base64 bytes returned for wallet review. */

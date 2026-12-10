@@ -19,7 +19,7 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 ## Earn CPU review (2026-12-10)
 - [x] Reviewed and applied the supplied CPU patches on `review/earn-cpu` after checking source hashes; profiled the pinned Jupiter Lend SDK; added a bounded, proven-equivalent program-address cache; 198 offline tests pass
 - [x] Measured on Cloudflare Free with isolated preview Workers (since deleted): deposit CPU p50 30.1 ms to 24.8 ms; withdrawal position read 30.2 ms to 27.5 ms. Details and caveats in `docs/CPU.md`, raw data in `evidence/earn-cpu/`
-- [ ] Deposit and withdrawal still exceed the 10 ms Free-plan CPU target; partial and full withdrawal not measured on the edge (no authorised wallet with an Earn position); ~6% of deposit preparations hit `BlockhashNotFound` in simulation (existing, unfixed)
+- [ ] Deposit and withdrawal still exceed the 10 ms Free-plan CPU target; partial and full withdrawal not measured on the edge (no authorised wallet with an Earn position); BlockhashNotFound simulation flake (~6%) now retried on identical bytes, and the Earn validator now decodes the lend instruction (both need production re-measurement; fork suite not rerun)
 
 ## Outstanding (not claimed)
 - [ ] No real mainnet settlement exists (evidence level D). Mainnet payments are simulated and fork-tested only

@@ -26,6 +26,8 @@ export interface PaymentIntentSpec {
 }
 export interface EarnIntentSpec {
   owner: string; action: 'deposit' | 'withdraw'; asset: string; fToken: string; amountBase: bigint; maxPriorityFeeLamports?: bigint;
+  /** Full exit only: the exact share count the redeem instruction must burn (a full exit redeems shares, not assets). */
+  shares?: bigint;
 }
 
 export interface DecodedIx { programId: string; keys: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: Uint8Array }
@@ -153,6 +155,41 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
   return { ok: true, instructionCount: m.ixs.length, programs: [...programs], priorityFeeLamports: priority, swapIndex: swapIdx, transferIndex: transferIdx, ataCreations };
 }
 
+/**
+ * Anchor discriminators of the Jupiter Lend Earn instructions TALLY may sign: first 8 bytes of sha256("global:<name>").
+ * Independently re-derived from the names in tests/earn-semantic.test.ts, not copied from the SDK's IDL.
+ */
+export const LEND_DISCRIMINATORS = { deposit: 'f223c68952e1f2b6', withdraw: 'b712469c946da122', redeem: 'b80c569546c461e1' } as const;
+const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
+const u64le = (b: Uint8Array) => { let v = 0n; for (let i = 7; i >= 0; i--) v = (v << 8n) | BigInt(b[i]!); return v; };
+
+/**
+ * Decode the lending instruction against the reviewed intent. Checks the instruction kind, the exact u64 argument
+ * (assets for deposit/withdraw, shares for a full exit), the signer, the owner's own token accounts in the right roles,
+ * the mints, and the token/system/associated-token programs. Protocol PDAs (lending, reserves, vault, rate models) are
+ * deliberately NOT pinned here: the program enforces them on-chain and pinning would break on a protocol re-configuration.
+ */
+function checkLendInstruction(ix: DecodedIx, s: EarnIntentSpec) {
+  if (ix.data.length !== 16) reject('LEND_DATA', 'lending instruction has an unexpected length');
+  const disc = hex(ix.data.slice(0, 8)); const arg = u64le(ix.data.slice(8, 16)); const k = ix.keys.map(x => x.pubkey);
+  const usdcAta = ata(s.owner, s.asset), fAta = ata(s.owner, s.fToken);
+  const expect = (cond: boolean, what: string) => { if (!cond) reject('LEND_SEMANTICS', `lending instruction ${what} does not match the reviewed intent`); };
+  if (s.action === 'deposit') {
+    if (disc !== LEND_DISCRIMINATORS.deposit) reject('LEND_KIND', 'lending instruction is not a deposit');
+    expect(k.length === 17, 'accounts'); expect(arg === s.amountBase, 'amount');
+    expect(k[0] === s.owner, 'signer'); expect(k[1] === usdcAta, 'source account'); expect(k[2] === fAta, 'receiving account');
+    expect(k[3] === s.asset, 'asset mint'); expect(k[6] === s.fToken, 'share mint');
+    expect(k[14] === P.token && k[15] === P.associatedToken && k[16] === P.system, 'programs');
+  } else {
+    const full = s.shares !== undefined;
+    if (disc !== (full ? LEND_DISCRIMINATORS.redeem : LEND_DISCRIMINATORS.withdraw)) reject('LEND_KIND', full ? 'lending instruction is not a full redemption' : 'lending instruction is not a withdrawal');
+    expect(k.length === 18, 'accounts'); expect(arg === (full ? s.shares! : s.amountBase), full ? 'share count' : 'amount');
+    expect(k[0] === s.owner, 'signer'); expect(k[1] === fAta, 'share account'); expect(k[2] === usdcAta, 'receiving account');
+    expect(k[5] === s.asset, 'asset mint'); expect(k[6] === s.fToken, 'share mint');
+    expect(k[15] === P.token && k[16] === P.associatedToken && k[17] === P.system, 'programs');
+  }
+}
+
 /** Earn deposit/withdraw: only reviewed lending program + token plumbing for the owner. */
 export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: { allowWalletInjected?: boolean } = {}) {
   if (m.feePayer !== s.owner) reject('FEE_PAYER', 'fee payer is not the authenticated owner');
@@ -168,6 +205,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
       if (funder !== s.owner || !owner || !mint || !allowedAta.has(`${owner}:${mint}`) || acct !== ata(owner, mint)) reject('ATA_TARGET', 'unreviewed ATA creation');
     } else if (LEND_PROGRAMS.includes(ix.programId)) {
       lend++; for (const k of ix.keys) if (k.isSigner && k.pubkey !== s.owner) reject('LEND_SIGNER', 'lending instruction requires an unexpected signer');
+      checkLendInstruction(ix, s);
     } else if (ix.programId === P.token) {
       // SDK may wrap with sync/close only for wSOL; USDC earn has none.
       reject('TOKEN_IX', 'direct token instructions are not expected for USDC Earn');
@@ -175,6 +213,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
     else reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
   }
   if (lend < 1) reject('NO_LEND_IX', 'no lending instruction found');
+  if (lend > 1) reject('MULTIPLE_LEND_IX', 'exactly one lending instruction is expected');
   return { ok: true as const, lendInstructions: lend };
 }
 
