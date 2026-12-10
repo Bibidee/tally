@@ -7,7 +7,7 @@ import { enforceInvoiceCreation } from './risk';
 import { planCoverage, nextDueDate, occurrencesWithin, fiatMinorToMicroUsdUp, microUsdToFiatMinor, TxRejected, earmarkValuesMicroUsd, type PlanBill, type EarmarkRow, type MintCapacity } from '@tally/engine';
 import { Env, HttpError, allowedOrigins, assertFlow, audit, json, nowIso, addSeconds, randomId, randomReference, rateLimit, services } from './lib';
 import { authenticate, requireAuth, syncPrivyWallets, createChallenge, verifyChallenge, type Principal } from './auth';
-import { createPaymentQuote, createEarnIntent, submitSigned, reconcileAttempt, resolveRequirement } from './attempts';
+import { createPaymentQuote, createEarnIntent, submitSigned, reconcileAttempt, resolveRequirement, recoveryStatus } from './attempts';
 import { affordabilityFor } from './affordability';
 import { scanInvoiceReference, reconcileOpenWork } from './reconcile';
 
@@ -182,13 +182,15 @@ app.get('/v1/invoices/:id', async c => { const p = await requireAuth(c.env, c.re
 app.post('/v1/invoices/:id/cancel', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare("UPDATE invoices SET state='cancelled', cancelled_at=?, updated_at=? WHERE id=? AND user_id=? AND state IN ('pending','quoted')").bind(nowIso(), nowIso(), c.req.param('id'), p.id).run();
   if (!r.meta.changes) throw new HttpError(409, 'CANNOT_CANCEL', 'Only unsettled requests can be cancelled; confirmed transfers are never erased.'); return c.json({ ok: true }); });
 // public checkout view: only what a payer needs; no private bills, emails or unrelated wallet data
-app.get('/v1/pay/:id', async c => { await limited(c, 'pay', 120); const r = await c.env.DB.prepare('SELECT * FROM invoices WHERE id=?').bind(c.req.param('id')).first<any>(); if (!r) throw new HttpError(404, 'NOT_FOUND', 'Payment request not found.');
+const payChecked = new Map<string, number>();
+app.get('/v1/pay/:id', async c => { await limited(c, 'pay', 120); let r = await c.env.DB.prepare('SELECT * FROM invoices WHERE id=?').bind(c.req.param('id')).first<any>(); if (!r) throw new HttpError(404, 'NOT_FOUND', 'Payment request not found.');
+  if (r.state === 'submitted' && r.reserved_attempt_id) { const last = payChecked.get(r.reserved_attempt_id) ?? 0; if (Date.now() - last > 3_000) { payChecked.set(r.reserved_attempt_id, Date.now()); if (payChecked.size > 500) payChecked.delete(payChecked.keys().next().value!); await reconcileAttempt(c.env, r.reserved_attempt_id).catch(() => undefined); r = (await c.env.DB.prepare('SELECT * FROM invoices WHERE id=?').bind(r.id).first<any>()) ?? r; } }
   let state = r.state; if (['pending', 'quoted'].includes(state) && r.expires_at < nowIso()) { state = 'expired'; await c.env.DB.prepare("UPDATE invoices SET state='expired', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(nowIso(), r.id).run(); }
   const rc = r.settled_signature ? await c.env.DB.prepare('SELECT signature, commitment, slot, block_time, fee_lamports, recipient_delta_base FROM transaction_receipts WHERE signature=?').bind(r.settled_signature).first<any>() : null;
   let terms: unknown = null;
   if (r.mode === 'fiat_reference' && ['pending', 'quoted'].includes(state)) { const fx = await services(c.env).cg.fiatPerUsd(r.fiat_currency); terms = { indicativeUsdcBase: fx.data ? fiatMinorToMicroUsdUp(BigInt(r.fiat_amount_minor), fx.data.rate).toString() : null, fxUpdatedAt: fx.data?.updatedAt ?? null, note: 'Reference currency amount; the exact USDC amount is fixed in a short-lived quote at checkout. The recipient receives USDC, not fiat.' }; }
   return c.json({ id: r.id, title: r.title, memo: r.memo, recipient: r.recipient, mint: r.mint, usdcMint: MAINNET.usdc.mint, mode: r.mode, usdcBase: r.usdc_base, fiatAmountMinor: r.fiat_amount_minor, fiatCurrency: r.fiat_currency, state, expiresAt: r.expires_at, reference: r.reference,
-    receipt: rc ? { signature: rc.signature, commitment: rc.commitment, slot: rc.slot, blockTime: rc.block_time, feeLamports: rc.fee_lamports, explorer: MAINNET.explorer(rc.signature), network: MAINNET.network } : null, terms, notice: 'NGN or any reference currency is a denomination only. The recipient receives USDC on Solana mainnet; no fiat payout is promised.' }); });
+    receipt: rc ? { signature: rc.signature, commitment: rc.commitment, slot: rc.slot, blockTime: rc.block_time, feeLamports: rc.fee_lamports, explorer: MAINNET.explorer(rc.signature), network: MAINNET.network } : null, terms, recovery: state === 'submitted' ? await recoveryStatus(c.env, r.id).catch(() => null) : null, notice: 'NGN or any reference currency is a denomination only. The recipient receives USDC on Solana mainnet; no fiat payout is promised.' }); });
 
 
 // ---- amount-specific affordability for one payment (public inputs; commitments only when signed in) ----
@@ -217,7 +219,7 @@ app.post('/v1/quotes', async c => { await limited(c, 'quote', 20); const b = Quo
 app.post('/v1/simulate', async c => { await limited(c, 'quote', 20); const b = QuoteRequest.parse(await c.req.json()); const q = await createPaymentQuote(c.env, { invoiceId: b.invoiceId, payer: parseAddr(b.payer), inputMint: parseAddr(b.inputMint), slippageBps: b.slippageBps }); return c.json({ simulation: q.simulation, disclosure: q.disclosure, note: 'Simulation only: nothing was signed or sent.' }); });
 app.post('/v1/transactions/submit', async c => { await limited(c, 'submit', 20); const b = SubmitRequest.parse(await c.req.json()); return c.json(await submitSigned(c.env, { intentId: b.intentId, signedTransaction: b.signedTransaction, principalAddresses: [] })); });
 app.get('/v1/transactions/:id', async c => { await limited(c, 'tx', 120); const id = c.req.param('id');
-  let a: any = await c.env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(id).first(); if (!a) throw new HttpError(404, 'NOT_FOUND', 'Unknown transaction.'); if (a.state === 'submitted') a = (await reconcileAttempt(c.env, id)) ?? a;
+  let a: any = await c.env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(id).first(); if (!a) throw new HttpError(404, 'NOT_FOUND', 'Unknown transaction.'); if (a.state === 'submitted' || a.state === 'confirmed') a = (await reconcileAttempt(c.env, id)) ?? a;
   const rc = a.signature ? await c.env.DB.prepare('SELECT * FROM transaction_receipts WHERE signature=?').bind(a.signature).first<any>() : null;
   return c.json({ id: a.id, kind: a.kind, state: a.state, signature: a.signature, explorer: a.signature ? MAINNET.explorer(a.signature) : null, reason: a.exception_reason, expiresAt: a.expires_at,
     receipt: rc ? { commitment: rc.commitment, slot: rc.slot, blockTime: rc.block_time, feeLamports: rc.fee_lamports, recipientDeltaBase: rc.recipient_delta_base, assetDeltaBase: rc.asset_delta_base, shareDeltaBase: rc.share_delta_base, network: MAINNET.network } : null,

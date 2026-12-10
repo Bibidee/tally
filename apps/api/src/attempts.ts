@@ -146,7 +146,7 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
       // valid. The reservation is therefore HELD (attempt stays 'submitted') and only released by reconciliation once the blockhash has
       // expired and no landing was found. This is what makes "never release while it may still settle" true.
       await env.DB.prepare("UPDATE payment_attempts SET exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(`rpc_rejected:${e.message.slice(0, 200)}`, nowIso(), att.id).run();
-      throw new HttpError(422, 'RPC_REJECTED', `The network rejected the transaction (${simulationHintText(e.message)}). The request stays locked until the transaction's blockhash expires (about two minutes) so it cannot be paid twice; then you can retry.`);
+      throw new HttpError(422, 'RPC_REJECTED', `The network refused the transaction (${simulationHintText(e.message)}). Because the signed copy could still be sent until its blockhash expires, this request stays locked so it cannot be paid twice. Open the request page to see exactly when it can be retried.`);
     }
     // unknown outcome (timeout/network): keep 'submitted', it may have landed. Reconcile by signature; never auto-resend.
   }
@@ -219,7 +219,7 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
     } else {
       await env.DB.batch([
         env.DB.prepare('UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN (\'submitted\',\'confirmed\')').bind(out.state, nowIso(), att.id),
-        env.DB.prepare('INSERT INTO transaction_receipts (signature, attempt_id, invoice_id, kind, commitment, slot, block_time, fee_lamports, recipient_delta_base, payer_sol_delta_lamports, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(signature) DO UPDATE SET commitment=excluded.commitment, verified_at=excluded.verified_at')
+        env.DB.prepare('INSERT INTO transaction_receipts (signature, attempt_id, invoice_id, kind, commitment, slot, block_time, fee_lamports, recipient_delta_base, payer_sol_delta_lamports, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(signature) DO UPDATE SET commitment=CASE WHEN transaction_receipts.commitment=\'finalized\' THEN \'finalized\' ELSE excluded.commitment END, verified_at=CASE WHEN transaction_receipts.commitment=\'finalized\' AND excluded.commitment<>\'finalized\' THEN transaction_receipts.verified_at ELSE excluded.verified_at END')
           .bind(att.signature, att.id, att.invoice_id, 'payment', out.state, out.slot, out.blockTime, String(out.feeLamports), out.recipientDelta.toString(), out.payerSolDelta.toString(), nowIso()),
         env.DB.prepare("UPDATE invoices SET state='confirmed', settled_signature=?, updated_at=? WHERE id=? AND settled_signature IS NULL").bind(att.signature, nowIso(), att.invoice_id),
       ]);
@@ -241,7 +241,7 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
     }
     await env.DB.batch([
       env.DB.prepare("UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN ('submitted','confirmed')").bind(out.state, nowIso(), att.id),
-      env.DB.prepare('INSERT INTO transaction_receipts (signature, attempt_id, kind, commitment, slot, block_time, fee_lamports, asset_delta_base, share_delta_base, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(signature) DO UPDATE SET commitment=excluded.commitment, verified_at=excluded.verified_at')
+      env.DB.prepare('INSERT INTO transaction_receipts (signature, attempt_id, kind, commitment, slot, block_time, fee_lamports, asset_delta_base, share_delta_base, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(signature) DO UPDATE SET commitment=CASE WHEN transaction_receipts.commitment=\'finalized\' THEN \'finalized\' ELSE excluded.commitment END, verified_at=CASE WHEN transaction_receipts.commitment=\'finalized\' AND excluded.commitment<>\'finalized\' THEN transaction_receipts.verified_at ELSE excluded.verified_at END')
         .bind(att.signature, att.id, att.kind, out.state, out.slot, out.blockTime, String(out.feeLamports), out.assetDelta.toString(), out.shareDelta.toString(), nowIso()),
     ]);
   }
@@ -257,3 +257,25 @@ function simulationHint(err: unknown): string {
   return `Simulation failed (${s.slice(0, 120)}). Nothing was sent and no fee was charged.`;
 }
 export { PublicKey };
+
+/** Slots are about 0.4 s apart; this only turns a block count into a human estimate, never a safety decision. */
+const SECONDS_PER_BLOCK = 0.4; export const RELEASE_MARGIN_BLOCKS = 150;
+
+/**
+ * Why an invoice cannot take another payment right now, and exactly what has to happen before it can. Safety is decided by chain data
+ * (blockhash expiry plus no landing), never by a timer; the estimate is informational. Returns null when the invoice is not held.
+ */
+export async function recoveryStatus(env: Env, invoiceId: string) {
+  const row = await env.DB.prepare("SELECT a.id, a.state, a.signature, a.last_valid_block_height AS lv, a.exception_reason AS why FROM invoices i JOIN payment_attempts a ON a.id=i.reserved_attempt_id WHERE i.id=? AND i.state='submitted'").bind(invoiceId).first<{ id: string; state: string; signature: string | null; lv: number; why: string | null }>();
+  if (!row) return null;
+  let height: number | null = null; try { height = await services(env).rpc.blockHeight(); } catch { /* unknown: say so */ }
+  const releaseAfter = row.lv + RELEASE_MARGIN_BLOCKS; const remaining = height === null ? null : Math.max(0, releaseAfter - height + 1);
+  const refused = !!row.why?.startsWith('rpc_rejected');
+  const eta = remaining === null ? 'We could not read the network height just now, so we cannot estimate the time.' : remaining === 0 ? 'The blockhash window has passed; the final check runs the next time this page is refreshed.' : `Roughly ${Math.max(1, Math.ceil((remaining * SECONDS_PER_BLOCK) / 60))} more minute(s) until the signed copy can no longer be sent (an estimate; the check uses network data, not a timer).`;
+  return { kind: refused ? 'network_refused' : 'awaiting_confirmation', attemptState: row.state, signature: row.signature, canRetryNow: false,
+    blockhashValidUntilHeight: row.lv, safeToReleaseAfterHeight: releaseAfter, currentHeight: height, blocksRemaining: remaining, estimatedSecondsRemaining: remaining === null ? null : Math.ceil(remaining * SECONDS_PER_BLOCK),
+    why: refused ? 'The network refused this payment, but the signed copy could still be sent until its blockhash expires. To make sure you are never charged twice, the request stays locked until that is no longer possible.'
+      : 'This payment was submitted and has not been confirmed or ruled out yet. Paying again could charge you twice.',
+    nextStep: refused ? `Nothing has been charged. ${eta} The request unlocks automatically after the final check, which runs whenever this page is refreshed and every 5 minutes in the background.` : `Keep this page open or refresh it. ${eta}`,
+    checks: 'Each check asks the network whether this exact signature landed; the request is released only if it did not and its blockhash can no longer be used.' };
+}

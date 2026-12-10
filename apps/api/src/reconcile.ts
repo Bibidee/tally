@@ -1,6 +1,6 @@
 import { MAINNET } from '@tally/contracts';
 import { reconcileSettlement, classifyAdditionalPayment } from '@tally/engine';
-import { Env, nowIso, services } from './lib';
+import { Env, nowIso, services, audit } from './lib';
 import { reconcileAttempt } from './attempts';
 
 interface Inv { id: string; recipient: string; reference: string; state: string; settled_signature: string | null; expires_at: string; cancelled_at: string | null }
@@ -61,7 +61,9 @@ export async function recoverOrphanReservations(env: Env) {
   if (!rows.results.length) return;
   const { rpc } = services(env); const height = await rpc.blockHeight();
   for (const r of rows.results) {
-    if (r.lv !== null && height <= r.lv + 150) continue; // blockhash may still be live
+    // Fail closed: if the attempt's blockhash lifetime is unknown (row missing or malformed) expiry cannot be established, so the invoice stays held for a person to review.
+    if (r.lv === null || !Number.isFinite(r.lv)) { await audit(env, null, 'recovery.needs_review', r.inv, { reason: 'unknown_blockhash_lifetime', attempt: r.att }); continue; }
+    if (height <= r.lv + 150) continue; // blockhash may still be live
     if (r.sig && await rpc.signatureStatus(r.sig)) continue; // it landed (or is landing): reconciliation owns it
     await env.DB.prepare("UPDATE invoices SET state='pending', reserved_attempt_id=NULL, updated_at=? WHERE id=? AND state='submitted' AND settled_signature IS NULL AND reserved_attempt_id IS ?").bind(nowIso(), r.inv, r.att).run();
   }

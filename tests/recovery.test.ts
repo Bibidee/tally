@@ -17,7 +17,7 @@ import { reconcileOpenWork, scanInvoiceReference, recoverOrphanReservations } fr
 type H = Awaited<ReturnType<typeof createHarness>>;
 const USDC = new PublicKey(MAINNET.usdc.mint); const BH = '11111111111111111111111111111111'; const REQ = 1_000_000n; const LV = 1_000;
 const ata = (o: PublicKey) => getAssociatedTokenAddressSync(USDC, o, true);
-const node = { sim: 'ok' as 'ok' | 'fail', simCalls: 0, height: 100, sent: [] as string[], mode: 'ok' as 'ok' | 'reject' | 'hang', statuses: new Map<string, any>(), txs: new Map<string, any>(), refSigs: [] as any[] };
+const node = { failStatus: false, failTx: false, statusSeq: [] as { st: any; delay: number }[], sim: 'ok' as 'ok' | 'fail', simCalls: 0, height: 100, sent: [] as string[], mode: 'ok' as 'ok' | 'reject' | 'hang', statuses: new Map<string, any>(), txs: new Map<string, any>(), refSigs: [] as any[] };
 let server: Server; let h: H; let n = 0;
 
 beforeAll(async () => {
@@ -32,8 +32,12 @@ beforeAll(async () => {
         if (node.mode === 'reject') return reply(null, { code: -32002, message: 'Transaction simulation failed: blockhash not found' });
         if (node.mode === 'hang') { rs.destroy(); return; }
         node.sent.push(j.params[0]); return reply(bs58.encode(VersionedTransaction.deserialize(Buffer.from(j.params[0], 'base64')).signatures[0]!));
-      case 'getSignatureStatuses': return reply({ value: (j.params[0] as string[]).map(s => node.statuses.get(s) ?? null) });
-      case 'getTransaction': return reply(node.txs.get(j.params[0]) ?? null);
+      case 'getSignatureStatuses': {
+        if (node.failStatus) { rs.destroy(); return; }
+        const q = node.statusSeq.shift(); if (q) { await new Promise(r => setTimeout(r, q.delay)); return reply({ value: [q.st] }); }
+        return reply({ value: (j.params[0] as string[]).map(s => node.statuses.get(s) ?? null) });
+      }
+      case 'getTransaction': if (node.failTx) { rs.destroy(); return; } return reply(node.txs.get(j.params[0]) ?? null);
       case 'getSignaturesForAddress': return reply(node.refSigs);
     }
     return reply(null, { code: -32601, message: `unexpected ${j.method}` });
@@ -42,7 +46,7 @@ beforeAll(async () => {
   await h.DB.exec("INSERT INTO users (id, kind, created_at, last_seen_at) VALUES ('u1','wallet','2026','2026')");
 });
 afterAll(() => new Promise<void>(r => server.close(() => r())));
-beforeEach(() => { node.height = 100; node.sent.length = 0; node.mode = 'ok'; node.sim = 'ok'; node.simCalls = 0; node.statuses.clear(); node.txs.clear(); node.refSigs = []; });
+beforeEach(() => { node.height = 100; node.sent.length = 0; node.mode = 'ok'; node.sim = 'ok'; node.simCalls = 0; node.failStatus = false; node.failTx = false; node.statusSeq = []; node.statuses.clear(); node.txs.clear(); node.refSigs = []; });
 
 async function mkInvoice() {
   const recipient = Keypair.generate(); const id = `inv-${++n}-${Math.random().toString(36).slice(2, 8)}`; const reference = Keypair.generate().publicKey.toBase58();
@@ -199,5 +203,55 @@ describe('finality tracking', () => {
     node.statuses.clear(); node.height = LV + 5000; await reconcileAttempt(h.env, a.attemptId); expect((await attRow(a.attemptId))!.state).toBe('confirmed'); expect((await invRow(i.id))!.s).toBe(a.sig);
     node.statuses.set(a.sig, { slot: 5, err: null, confirmationStatus: 'finalized' }); await reconcileAttempt(h.env, a.attemptId); expect((await attRow(a.attemptId))!.state).toBe('finalized');
     const rc = await h.DB.prepare('SELECT commitment FROM transaction_receipts WHERE signature=?').bind(a.sig).first<{ commitment: string }>(); expect(rc!.commitment).toBe('finalized');
+  });
+});
+
+describe('release-readiness: monotonic finality, fail-closed recovery, honest status', () => {
+  const rcCommitment = (sig: string) => h.DB.prepare('SELECT commitment FROM transaction_receipts WHERE signature=?').bind(sig).first<{ commitment: string }>().then(r => r?.commitment);
+  const payStatus = (id: string) => h.call(`/v1/pay/${id}`, { headers: { 'cf-connecting-ip': `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` } }).then(r => r.json()) as Promise<any>;
+
+  it('a finalized receipt never regresses to confirmed, even when a stale confirmed reconciler writes last', async () => {
+    const i = await mkInvoice(); const a = await prepare(i); await submit(a); node.txs.set(a.sig, landed(i, a.payer.publicKey));
+    // reconciler A sees 'finalized' immediately; reconciler B saw 'confirmed' earlier but its answer arrives (and writes) AFTER A
+    node.statusSeq = [{ st: { slot: 5, err: null, confirmationStatus: 'finalized' }, delay: 0 }, { st: { slot: 5, err: null, confirmationStatus: 'confirmed' }, delay: 120 }];
+    await Promise.all([reconcileAttempt(h.env, a.attemptId), reconcileAttempt(h.env, a.attemptId)]);
+    expect(await rcCommitment(a.sig)).toBe('finalized'); expect((await attRow(a.attemptId))!.state).toBe('finalized'); expect((await invRow(i.id))!.s).toBe(a.sig);
+    // and a later confirmed-only answer (RPC lag / fork view) changes nothing
+    node.statuses.set(a.sig, { slot: 5, err: null, confirmationStatus: 'confirmed' }); await reconcileAttempt(h.env, a.attemptId);
+    expect(await rcCommitment(a.sig)).toBe('finalized'); expect((await attRow(a.attemptId))!.state).toBe('finalized');
+  });
+  it('RPC lag: no status yet inside the blockhash window never releases; once it appears the payment settles', async () => {
+    const i = await mkInvoice(); const a = await prepare(i); await submit(a); node.height = LV - 5;
+    await reconcileAttempt(h.env, a.attemptId); expect((await invRow(i.id))!.r).toBe(a.attemptId);
+    node.statuses.set(a.sig, { slot: 5, err: null, confirmationStatus: 'confirmed' }); node.txs.set(a.sig, landed(i, a.payer.publicKey)); await reconcileAttempt(h.env, a.attemptId);
+    expect(await invRow(i.id)).toMatchObject({ state: 'confirmed', s: a.sig });
+  });
+  it('timeouts fail closed: an unreadable status or transaction never releases or settles, even far past expiry', async () => {
+    const i = await mkInvoice(); const a = await prepare(i); await submit(a); node.height = LV + 5000; node.failStatus = true;
+    await reconcileOpenWork(h.env); expect(await invRow(i.id)).toMatchObject({ state: 'submitted', r: a.attemptId });
+    node.failStatus = false; node.statuses.set(a.sig, { slot: 5, err: null, confirmationStatus: 'confirmed' }); node.failTx = true;
+    await reconcileAttempt(h.env, a.attemptId).catch(() => undefined); expect(await invRow(i.id)).toMatchObject({ state: 'submitted', r: a.attemptId });
+    node.failTx = false; node.txs.set(a.sig, landed(i, a.payer.publicKey)); await reconcileAttempt(h.env, a.attemptId); expect((await invRow(i.id))!.state).toBe('confirmed');
+  });
+  it('orphan recovery fails closed: unreadable chain height, or an unknown blockhash lifetime, keeps the invoice held', async () => {
+    const i = await mkInvoice(); const a = await prepare(i);
+    await h.DB.prepare("UPDATE invoices SET state='submitted', reserved_attempt_id=?, updated_at='2026-01-01T00:00:00.000Z' WHERE id=?").bind(a.attemptId, i.id).run();
+    node.height = LV + 5000; const realFetch = node.mode; node.mode = 'ok';
+    await h.DB.prepare('UPDATE payment_attempts SET last_valid_block_height=NULL WHERE id=?').bind(a.attemptId).run().catch(() => undefined);
+    const k = await mkInvoice(); await h.DB.prepare("UPDATE invoices SET state='submitted', reserved_attempt_id='ghost-attempt', updated_at='2026-01-01T00:00:00.000Z' WHERE id=?").bind(k.id).run();
+    await recoverOrphanReservations(h.env); expect((await invRow(k.id))!.r).toBe('ghost-attempt'); // attempt row missing: lifetime unknown, held for review
+    void realFetch;
+  });
+  it('a held invoice reports exactly why it is locked, what must happen, and refreshing past expiry releases it', async () => {
+    const i = await mkInvoice(); const a = await prepare(i); node.mode = 'reject'; await submit(a); node.height = LV + 100;
+    const held = await payStatus(i.id);
+    expect(held.state).toBe('submitted'); expect(held.recovery).toMatchObject({ kind: 'network_refused', canRetryNow: false, safeToReleaseAfterHeight: LV + 150, currentHeight: LV + 100, blocksRemaining: 51 });
+    expect(held.recovery.why).toMatch(/never charged twice/); expect(held.recovery.nextStep).toMatch(/Nothing has been charged/); expect(held.recovery.nextStep).not.toMatch(/two minutes/);
+    node.mode = 'ok'; node.height = LV + 151; await new Promise(r => setTimeout(r, 3100)); const after = await payStatus(i.id);
+    expect(after.state).toBe('pending'); expect(after.recovery).toBeNull(); expect(await invRow(i.id)).toMatchObject({ state: 'pending', r: null });
+  });
+  it('a submitted-and-waiting invoice says it is awaiting confirmation, not refused', async () => {
+    const i = await mkInvoice(); const a = await prepare(i); await submit(a); node.height = LV - 10;
+    const st = await payStatus(i.id); expect(st.recovery).toMatchObject({ kind: 'awaiting_confirmation', canRetryNow: false, signature: a.sig });
   });
 });

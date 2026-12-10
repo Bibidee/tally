@@ -63,6 +63,11 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
       <span className={`badge ${settled ? 'ok' : open ? 'warn' : 'bad'}`}>{MEANING[i.state] ?? i.state}</span></div>
       {i.memo && <p>{i.memo}</p>}<dl className="kv small"><dt>To</dt><dd className="mono">{short(i.recipient)}</dd><dt>Network</dt><dd>Solana mainnet</dd><dt>Expires</dt><dd>{new Date(i.expiresAt).toLocaleString()}</dd></dl>
       <p className="hint">{i.notice}</p></div>
+    {i.recovery && (<div className="card recovery" role="status" aria-live="polite"><h2 style={{ marginTop: 0 }}>{i.recovery.kind === 'network_refused' ? 'Locked while we make sure you are not charged twice' : 'Payment submitted, waiting for the network'}</h2>
+      <p>{i.recovery.why}</p><p><strong>{i.recovery.nextStep}</strong></p>
+      <dl className="kv small"><dt>Can you pay again now?</dt><dd>No</dd>{i.recovery.signature && <><dt>Signature</dt><dd className="mono">{short(i.recovery.signature)}</dd></>}
+        <dt>Network height</dt><dd>{i.recovery.currentHeight ?? 'unknown'} (this signed copy can no longer be sent after {i.recovery.safeToReleaseAfterHeight})</dd></dl>
+      <p className="hint">{i.recovery.checks}</p><div className="row actions"><button className="btn sm" onClick={() => inv.reload()}>Check again now</button></div></div>)}
     {settled && i.receipt && <Banner kind="ok"><strong>Verified on mainnet.</strong> {i.receipt.commitment} at slot {i.receipt.slot}. <a href={i.receipt.explorer} target="_blank" rel="noreferrer">View on Solscan</a><div className="mono small">{i.receipt.signature}</div></Banner>}
     {i.state === 'exception' && <Banner kind="bad">A transfer arrived that does not match this request. It has been flagged for the recipient to review; it is not treated as paid.</Banner>}
     {open && (<>
