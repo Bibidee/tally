@@ -16,6 +16,8 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   const [mint, setMint] = useState(USDC); const [quote, setQuote] = useState<any>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null); const [ack, setAck] = useState(false); const [tx, setTx] = useState<any>(null); const [qr, setQr] = useState(''); const poll = useRef<ReturnType<typeof setInterval> | null>(null);
   const i = inv.data;
+  const [aff, setAff] = useState<any>(null); const [affBusy, setAffBusy] = useState(false); const [affErr, setAffErr] = useState<string | null>(null);
+  async function checkAfford() { setAffBusy(true); setAffErr(null); try { setAff(await s.call(`/v1/affordability?currency=${s.currency}`, { method: 'POST', body: { invoiceId: id, payer: s.address } })); } catch (e) { setAffErr(errMsg(e)); } finally { setAffBusy(false); } }
   useEffect(() => { if (typeof window !== 'undefined') QRCode.toDataURL(location.href, { margin: 1, width: 192 }).then(setQr).catch(() => undefined); }, [id]);
   useEffect(() => () => { if (poll.current) clearInterval(poll.current); }, []);
 
@@ -69,6 +71,13 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
         <div className="card"><h2 style={{ marginTop: 0 }}>Pay with</h2>{wal.loading && !wal.data && <Spinner label="Reading your balances" />}
           <fieldset style={{ border: 0, padding: 0 }}><legend className="sr" style={{ position: 'absolute', left: -999 }}>Asset to pay with</legend>
             {options.map(o => <label key={o.mint} style={{ display: 'flex', gap: '.6rem', alignItems: 'center', fontWeight: 500 }}><input type="radio" name="asset" style={{ width: 20, minHeight: 20 }} checked={mint === o.mint} onChange={() => { setMint(o.mint); setQuote(null); }} /> <span><strong>{o.symbol}</strong> · balance {baseToDisplay(o.balanceBase, o.decimals)}{o.quotedMicroUsd ? ` (≈ ${microUsdToDisplay(o.quotedMicroUsd)} accessible)` : ''}</span></label>)}</fieldset>
+          <div className="row actions" style={{ marginTop: '.6rem' }}><button className="btn secondary sm" onClick={checkAfford} disabled={affBusy}>{affBusy ? 'Checking live quotes…' : 'Check what can pay this exact amount'}</button></div>
+          {affErr && <Banner kind="warn">{affErr}</Banner>}
+          {aff && (<div className="afford" aria-live="polite"><p className="small"><strong>{aff.summary}</strong></p>
+            <ul className="small" style={{ paddingLeft: '1.1rem' }}>{aff.candidates.map((c: any) => (<li key={c.mint}><strong>{c.symbol}</strong>: {c.class === 'direct' ? 'pays directly, no conversion' : c.class === 'individually_fundable' ? `pay at most ${baseToDisplay(c.maxInputBase, c.decimals, 6)} ${c.symbol} (CoinGecko reference ${microUsdToDisplay(c.referenceCostMicroUsd)}, overhead ${microUsdToDisplay(c.overheadMicroUsd ?? '0')})` : c.class === 'insufficient' ? 'not enough on its own' : 'cannot be sized right now'}
+              {c.afterPayment && <span className="muted"> · after paying you would have {microUsdToDisplay(c.afterPayment.accessibleMicroUsd)} against {microUsdToDisplay(c.afterPayment.upcomingCommitmentsMicroUsd)} of bills due in 30 days{c.afterPayment.commitmentsStillCovered ? '' : ' (would not cover them)'}</span>}
+              {(c.class === 'direct' || c.class === 'individually_fundable') && <> <button className="linklike" onClick={() => { setMint(c.mint); setQuote(null); }}>Use {c.symbol}</button></>}</li>))}</ul>
+            <p className="hint">{aff.notes[0]}</p></div>)}
           <div className="row actions" style={{ marginTop: '.8rem' }}><button className="btn" onClick={getQuote} disabled={busy}>{busy && !quote ? 'Preparing…' : 'Review payment'}</button></div>
           {err && <Banner kind="bad">{err}</Banner>}{rec && <div className="recover"><span>{rec.text}</span>{rec.action === 'quote' && <button className="btn sm" onClick={getQuote} disabled={busy}>Get a fresh quote</button>}{rec.action === 'status' && <button className="btn sm" onClick={() => inv.reload()}>Check status</button>}{rec.action === 'asset' && <span className="small muted">Pick a different asset above.</span>}</div>}</div>)}
       {quote && d && (<div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Review before you sign</h2>

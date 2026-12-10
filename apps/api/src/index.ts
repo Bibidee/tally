@@ -4,10 +4,11 @@ import { PublicKey } from '@solana/web3.js';
 import { BillInput, InvoiceInput, QuoteRequest, SubmitRequest, EarnIntentRequest, MAINNET, COINGECKO_ATTRIBUTION, SOL_FEE_RESERVE_LAMPORTS, base58 } from '@tally/contracts';
 import { analysePortfolio, readUsdcMarket, readPosition } from '@tally/adapters';
 import { enforceInvoiceCreation } from './risk';
-import { planCoverage, fiatMinorToMicroUsdUp, microUsdToFiatMinor, TxRejected, earmarkValuesMicroUsd, type PlanBill, type EarmarkRow, type MintCapacity } from '@tally/engine';
+import { planCoverage, nextDueDate, occurrencesWithin, fiatMinorToMicroUsdUp, microUsdToFiatMinor, TxRejected, earmarkValuesMicroUsd, type PlanBill, type EarmarkRow, type MintCapacity } from '@tally/engine';
 import { Env, HttpError, allowedOrigins, assertFlow, audit, json, nowIso, addSeconds, randomId, randomReference, rateLimit, services } from './lib';
 import { authenticate, requireAuth, syncPrivyWallets, createChallenge, verifyChallenge, type Principal } from './auth';
-import { createPaymentQuote, createEarnIntent, submitSigned, reconcileAttempt } from './attempts';
+import { createPaymentQuote, createEarnIntent, submitSigned, reconcileAttempt, resolveRequirement } from './attempts';
+import { affordabilityFor } from './affordability';
 import { scanInvoiceReference, reconcileOpenWork } from './reconcile';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -78,13 +79,24 @@ app.delete('/v1/me', async c => { const p = await requireAuth(c.env, c.req.raw);
 const billOut = (r: any) => ({ id: r.id, title: r.title, amountMinor: r.amount_minor, currency: r.currency, dueDate: r.due_date, priority: r.priority, recurrence: r.recurrence, payTo: r.pay_to, paidAt: r.paid_at, archivedAt: r.archived_at });
 app.get('/v1/bills', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM bills WHERE user_id=? AND archived_at IS NULL ORDER BY due_date, priority').bind(p.id).all(); return c.json({ bills: r.results.map(billOut) }); });
 app.post('/v1/bills', async c => { const p = await requireAuth(c.env, c.req.raw); const b = BillInput.parse(await c.req.json()); const id = randomId(12); const t = nowIso();
-  await c.env.DB.prepare('INSERT INTO bills (id, user_id, title, amount_minor, currency, due_date, priority, recurrence, pay_to, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id, p.id, b.title, b.amountMinor, b.currency, b.dueDate, b.priority, b.recurrence, b.payTo ?? null, t, t).run();
+  await c.env.DB.prepare('INSERT INTO bills (id, user_id, title, amount_minor, currency, due_date, anchor_date, priority, recurrence, pay_to, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, p.id, b.title, b.amountMinor, b.currency, b.dueDate, b.dueDate, b.priority, b.recurrence, b.payTo ?? null, t, t).run();
   return c.json({ id }, 201); });
 app.patch('/v1/bills/:id', async c => { const p = await requireAuth(c.env, c.req.raw); const b = BillInput.partial().parse(await c.req.json()); const id = c.req.param('id');
   const cur = await c.env.DB.prepare('SELECT * FROM bills WHERE id=? AND user_id=?').bind(id, p.id).first<any>(); if (!cur) throw new HttpError(404, 'NOT_FOUND', 'Bill not found.');
-  await c.env.DB.prepare('UPDATE bills SET title=?, amount_minor=?, currency=?, due_date=?, priority=?, recurrence=?, pay_to=?, updated_at=? WHERE id=? AND user_id=?')
-    .bind(b.title ?? cur.title, b.amountMinor ?? cur.amount_minor, b.currency ?? cur.currency, b.dueDate ?? cur.due_date, b.priority ?? cur.priority, b.recurrence ?? cur.recurrence, b.payTo ?? cur.pay_to, nowIso(), id, p.id).run(); return c.json({ ok: true }); });
-app.post('/v1/bills/:id/paid', async c => { const p = await requireAuth(c.env, c.req.raw); await c.env.DB.prepare('UPDATE bills SET paid_at=?, updated_at=? WHERE id=? AND user_id=?').bind(nowIso(), nowIso(), c.req.param('id'), p.id).run(); return c.json({ ok: true }); });
+  await c.env.DB.prepare('UPDATE bills SET title=?, amount_minor=?, currency=?, due_date=?, anchor_date=?, priority=?, recurrence=?, pay_to=?, updated_at=? WHERE id=? AND user_id=?')
+    .bind(b.title ?? cur.title, b.amountMinor ?? cur.amount_minor, b.currency ?? cur.currency, b.dueDate ?? cur.due_date, b.dueDate ?? cur.anchor_date ?? cur.due_date, b.priority ?? cur.priority, b.recurrence ?? cur.recurrence, b.payTo ?? cur.pay_to, nowIso(), id, p.id).run(); return c.json({ ok: true }); });
+app.post('/v1/bills/:id/paid', async c => {
+  const p = await requireAuth(c.env, c.req.raw); const id = c.req.param('id'); const body = z.object({ expectedDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(await c.req.json().catch(() => ({})));
+  const cur = await c.env.DB.prepare('SELECT * FROM bills WHERE id=? AND user_id=? AND archived_at IS NULL').bind(id, p.id).first<any>(); if (!cur) throw new HttpError(404, 'NOT_FOUND', 'Bill not found.');
+  if (body.expectedDueDate && body.expectedDueDate !== cur.due_date) throw new HttpError(409, 'STALE_BILL', 'This bill changed (it may already be marked paid). Refresh and check again.');
+  const t = nowIso(); const next = nextDueDate(cur.anchor_date ?? cur.due_date, cur.recurrence, cur.due_date);
+  if (next) { // recurring: this period is paid; roll to the next due date, release this period's earmarks, and stay unpaid for the new period
+    const r = await c.env.DB.batch([c.env.DB.prepare('UPDATE bills SET due_date=?, paid_at=NULL, updated_at=? WHERE id=? AND user_id=? AND due_date=?').bind(next, t, id, p.id, cur.due_date), c.env.DB.prepare('DELETE FROM bill_allocations WHERE bill_id=? AND EXISTS (SELECT 1 FROM bills WHERE id=? AND due_date=?)').bind(id, id, next)]);
+    if (!r[0]!.meta.changes) throw new HttpError(409, 'STALE_BILL', 'This bill changed; refresh and check again.');
+    return c.json({ ok: true, recurring: true, nextDueDate: next });
+  }
+  await c.env.DB.prepare('UPDATE bills SET paid_at=?, updated_at=? WHERE id=? AND user_id=? AND paid_at IS NULL').bind(t, t, id, p.id).run(); return c.json({ ok: true, recurring: false });
+});
 app.delete('/v1/bills/:id', async c => { const p = await requireAuth(c.env, c.req.raw); await c.env.DB.prepare('UPDATE bills SET archived_at=?, updated_at=? WHERE id=? AND user_id=?').bind(nowIso(), nowIso(), c.req.param('id'), p.id).run(); return c.json({ ok: true }); });
 app.put('/v1/bills/:id/allocations', async c => { const p = await requireAuth(c.env, c.req.raw); const id = c.req.param('id');
   const own = await c.env.DB.prepare('SELECT id FROM bills WHERE id=? AND user_id=?').bind(id, p.id).first(); if (!own) throw new HttpError(404, 'NOT_FOUND', 'Bill not found.');
@@ -123,7 +135,16 @@ async function planFor(env: Env, p: Principal, currency: string) {
   const order = bills.filter(b => !b.paid).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.priority - b.priority || a.id.localeCompare(b.id)).map(b => b.id);
   const emMicro = earmarkValuesMicroUsd(order, emRows, capacity);
   if (fx.data) for (const b of bills) { const m = emMicro.get(b.id) ?? 0n; if (m > 0n) b.earmarkedMinor = microUsdToFiatMinor(m, fx.data.rate); }
+  // next-30-days calendar: every occurrence inside the window (a weekly bill appears ~4-5 times), overdue unpaid bills flagged separately
+  const today = nowIso().slice(0, 10); const timeline: { billId: string; title: string; date: string; amountMinor: string; overdue: boolean; status: string }[] = []; let upcoming30: bigint | null = 0n;
+  for (const r of rows) {
+    if (r.paid_at) continue; const b = bills.find(x => x.id === r.id); if (!b) { upcoming30 = null; continue; }
+    const dates = [...(r.due_date < today ? [r.due_date] : []), ...occurrencesWithin(r.anchor_date ?? r.due_date, r.recurrence, today, 30)];
+    for (const d of [...new Set(dates)]) { timeline.push({ billId: r.id, title: r.title, date: d, amountMinor: b.amountMinor.toString(), overdue: d < today, status: '' }); if (upcoming30 !== null) upcoming30 += b.amountMinor; }
+  }
+  timeline.sort((a, b) => a.date.localeCompare(b.date));
   const plan = planCoverage(bills, billFxFailures.length ? null : accessible, currency.toUpperCase());
+  for (const t of timeline) t.status = plan.bills.find(x => x.id === t.billId)?.status ?? 'unknown';
   if (incompleteNote) for (const b of plan.bills) if (b.status === 'at_risk') b.explanation += ' Some of your assets were not assessed, so this may be overstated.';
   const pending = (await env.DB.prepare("SELECT id, title, mode, usdc_base, fiat_amount_minor, fiat_currency FROM invoices WHERE user_id=? AND state IN ('pending','quoted','submitted') AND expires_at > ?").bind(p.id, nowIso()).all<any>()).results;
   const earn = await Promise.all(p.addresses.slice(0, 3).map(a => readPosition(s.connection, a).catch(() => null)));
@@ -133,7 +154,7 @@ async function planFor(env: Env, p: Principal, currency: string) {
       .bind(p.id, views[0].address, currency, nowIso(), views[0].summary.referenceTotalMicroUsd.toString(), views[0].summary.accessibleMicroUsd.toString(), views[0].fiatPerUsd?.rate ?? null, JSON.stringify({ unquoted: views[0].summary.unquotedReferenceMicroUsd.toString(), gap: views[0].summary.quoteGapMicroUsd.toString() })).run();
   }
   return { currency, plan: { ...plan, bills: plan.bills.map(b => ({ ...b, amountMinor: b.amountMinor.toString(), allocatedMinor: b.allocatedMinor.toString(), shortfallMinor: b.shortfallMinor.toString(), earmarkedMinor: b.earmarkedMinor.toString(), fromPoolMinor: b.fromPoolMinor.toString() })), availableAfterBillsMinor: plan.availableAfterBillsMinor.toString(), totalShortfallMinor: plan.totalShortfallMinor.toString(), earmarkHonouredMinor: plan.earmarkHonouredMinor.toString(), earmarkReleasedMinor: plan.earmarkReleasedMinor.toString(), dataComplete, incompleteNote },
-    accessibleFiatMinor: accessible?.toString() ?? null, views, fx: fx.data ? { rate: `${fx.data.rate.v}e-${fx.data.rate.s}`, updatedAt: fx.data.updatedAt } : null,
+    accessibleFiatMinor: accessible?.toString() ?? null, timeline30: timeline, upcoming30Minor: billFxFailures.length ? null : upcoming30?.toString() ?? null, views, fx: fx.data ? { rate: `${fx.data.rate.v}e-${fx.data.rate.s}`, updatedAt: fx.data.updatedAt } : null,
     pendingIncome: pending, earnPositions: earn.filter(Boolean), note: 'Pending invoices and Earn positions are shown separately and never increase spendable balance.', attribution: COINGECKO_ATTRIBUTION };
 }
 app.get('/v1/plan/coverage', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'plan', 30); return c.json(await planFor(c.env, p, currencyOf(c))); });
@@ -168,6 +189,28 @@ app.get('/v1/pay/:id', async c => { await limited(c, 'pay', 120); const r = awai
   if (r.mode === 'fiat_reference' && ['pending', 'quoted'].includes(state)) { const fx = await services(c.env).cg.fiatPerUsd(r.fiat_currency); terms = { indicativeUsdcBase: fx.data ? fiatMinorToMicroUsdUp(BigInt(r.fiat_amount_minor), fx.data.rate).toString() : null, fxUpdatedAt: fx.data?.updatedAt ?? null, note: 'Reference currency amount; the exact USDC amount is fixed in a short-lived quote at checkout. The recipient receives USDC, not fiat.' }; }
   return c.json({ id: r.id, title: r.title, memo: r.memo, recipient: r.recipient, mint: r.mint, usdcMint: MAINNET.usdc.mint, mode: r.mode, usdcBase: r.usdc_base, fiatAmountMinor: r.fiat_amount_minor, fiatCurrency: r.fiat_currency, state, expiresAt: r.expires_at, reference: r.reference,
     receipt: rc ? { signature: rc.signature, commitment: rc.commitment, slot: rc.slot, blockTime: rc.block_time, feeLamports: rc.fee_lamports, explorer: MAINNET.explorer(rc.signature), network: MAINNET.network } : null, terms, notice: 'NGN or any reference currency is a denomination only. The recipient receives USDC on Solana mainnet; no fiat payout is promised.' }); });
+
+
+// ---- amount-specific affordability for one payment (public inputs; commitments only when signed in) ----
+app.post('/v1/affordability', async c => {
+  await limited(c, 'quote', 20);
+  const b = z.object({ invoiceId: z.string().min(1).max(64), payer: base58, slippageBps: z.number().int().min(10).max(500).default(100) }).parse(await c.req.json());
+  const payer = parseAddr(b.payer); const inv = await c.env.DB.prepare('SELECT * FROM invoices WHERE id=?').bind(b.invoiceId).first<any>();
+  if (!inv) throw new HttpError(404, 'NOT_FOUND', 'Payment request not found.');
+  if (!['pending', 'quoted'].includes(inv.state) || inv.expires_at < nowIso()) throw new HttpError(409, 'NOT_PAYABLE', 'This request can no longer take a payment.');
+  const { usdcBase } = await resolveRequirement(c.env, inv); const s = services(c.env); const currency = currencyOf(c);
+  const view = await walletView(c.env, payer, currency);
+  let commitments: bigint | null = null;
+  const principal = await authenticate(c.env, c.req.raw).catch(() => null);
+  if (principal) {
+    const horizon = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+    const today = nowIso().slice(0, 10); void horizon;
+    const bills = (await c.env.DB.prepare('SELECT amount_minor, currency, due_date, anchor_date, recurrence FROM bills WHERE user_id=? AND archived_at IS NULL AND paid_at IS NULL').bind(principal.id).all<any>()).results;
+    commitments = 0n; for (const bl of bills) { const n = (bl.due_date < today ? 1 : 0) + occurrencesWithin(bl.anchor_date ?? bl.due_date, bl.recurrence, today, 30).length; if (!n) continue; const fx = await s.cg.fiatPerUsd(bl.currency); if (!fx.data) { commitments = null; break; } commitments += fiatMinorToMicroUsdUp(BigInt(bl.amount_minor), fx.data.rate) * BigInt(n); }
+  }
+  const out = await affordabilityFor({ cg: s.cg, jup: s.jup, view: view as any }, { payer, requiredUsdcBase: usdcBase, slippageBps: b.slippageBps, upcomingCommitmentsMicroUsd: commitments });
+  return c.json({ ...out, attribution: COINGECKO_ATTRIBUTION });
+});
 
 // ---- quotes, simulate, submit, status ----
 app.post('/v1/quotes', async c => { await limited(c, 'quote', 20); const b = QuoteRequest.parse(await c.req.json()); return c.json(await createPaymentQuote(c.env, { invoiceId: b.invoiceId, payer: parseAddr(b.payer), inputMint: parseAddr(b.inputMint), slippageBps: b.slippageBps })); });

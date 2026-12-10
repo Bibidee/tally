@@ -9,7 +9,7 @@ function Inner() {
   const v = data?.views?.[0];
   return (<><h1>Home</h1>{loading && !data && <Spinner label="Checking your money" />}{err && <Banner kind="bad">{err}</Banner>}
     {data && (<>
-      <div className="card stat inverse"><div className="muted small">Spendable as USDC today</div><div className="big">{fiat(data.accessibleFiatMinor, s.currency)}</div>
+      <div className="card stat inverse"><div className="muted small">Estimated spendable as USDC today</div><div className="big">{fiat(data.accessibleFiatMinor, s.currency)}</div>
         {v && <p className="small muted">Market reference {fiat(v.summary.referenceTotalFiatMinor, s.currency)}</p>}{v && <Sources dark items={v.provenance} />}</div>
       <div className="quick">
         <Link className="q" href="/pay"><span className="qi">→</span><b>Pay</b><small>Can I afford it?</small></Link>

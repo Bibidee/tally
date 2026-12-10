@@ -11,7 +11,7 @@ export default function Portfolio({ v, cur }: { v: any; cur: string }) {
   return (<>
     <div className="grid g3">
       <div className="card stat"><div className="muted small">Market reference value</div><div className="big">{f(s.referenceTotalFiatMinor)}</div><p className="hint">CoinGecko price × balance, in {cur.toUpperCase()}. What an ordinary wallet shows.</p></div>
-      <div className="card stat inverse"><div className="muted small">Accessible as USDC today</div><div className="big">{f(s.accessibleFiatMinor)}</div><p className="hint">What live Jupiter routes would actually deliver after slippage protection.</p></div>
+      <div className="card stat inverse"><div className="muted small">Estimated accessible as USDC today</div><div className="big">{f(s.accessibleFiatMinor)}</div><p className="hint">Sum of separate live Jupiter quotes, each after slippage protection. It is an estimate, not a guaranteed combined amount: selling several assets together can move prices more, and shared liquidity is not accounted for.</p></div>
       <div className="card stat"><div className="muted small">Gap you may not expect</div><div className="big">{gap > 0n ? f(s.quoteGapFiatMinor) : 'n/a'}</div><p className="hint">{gap > 0n ? 'Difference between reference value and quoted exit.' : 'No quoted gap found.'}</p></div>
     </div>
     {!v.fiatPerUsd && <div className="banner warn" role="alert">CoinGecko’s {cur.toUpperCase()} rate is unavailable right now, so fiat totals are hidden rather than guessed. USD values below are still shown.</div>}

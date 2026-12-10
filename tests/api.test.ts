@@ -139,3 +139,28 @@ describe('submit refuses anything that is not the reviewed, signed intent', () =
     const j = await (await h.call('/v1/transactions/sim-intent-1')).json() as any; expect(j.state).toBe('simulated'); expect(j.receipt).toBeNull(); expect(j.meaning).toMatch(/not a receipt/);
   });
 });
+
+describe('recurring bills: marking paid rolls the due date, once', () => {
+  let h: H; beforeAll(async () => { h = await createHarness({ COINGECKO_API_KEY: 'x', JUPITER_API_KEY: 'x', HELIUS_API_KEY: 'x' }); });
+  const mk = async (a: Awaited<ReturnType<typeof walletLogin>>, rec: string, dueDate: string) => ((await (await h.call('/v1/bills', { method: 'POST', headers: a.auth, json: { title: 'x', amountMinor: '1000', currency: 'usd', dueDate, priority: 2, recurrence: rec } })).json()) as any).id as string;
+  const row = (id: string) => h.DB.prepare('SELECT due_date, paid_at, anchor_date FROM bills WHERE id=?').bind(id).first<{ due_date: string; paid_at: string | null; anchor_date: string }>();
+  it('monthly: advances from the original anchor (no drift), stays unpaid for the new period, releases earmarks', async () => {
+    const a = await walletLogin(h); const id = await mk(a, 'monthly', '2027-01-31');
+    await h.DB.prepare("INSERT INTO bill_allocations (bill_id, mint, amount_base, updated_at) VALUES (?,?,?,?)").bind(id, 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', '5', 'x').run();
+    const r1 = await h.call(`/v1/bills/${id}/paid`, { method: 'POST', headers: a.auth, json: { expectedDueDate: '2027-01-31' } }); expect(((await r1.json()) as any).nextDueDate).toBe('2027-02-28');
+    expect(await row(id)).toMatchObject({ due_date: '2027-02-28', paid_at: null, anchor_date: '2027-01-31' });
+    expect((await h.DB.prepare('SELECT COUNT(*) AS c FROM bill_allocations WHERE bill_id=?').bind(id).first<{ c: number }>())!.c).toBe(0);
+    const r2 = await h.call(`/v1/bills/${id}/paid`, { method: 'POST', headers: a.auth, json: { expectedDueDate: '2027-02-28' } }); expect(((await r2.json()) as any).nextDueDate).toBe('2027-03-31');
+  });
+  it('a double click (stale expected date) does not skip a period', async () => {
+    const a = await walletLogin(h); const id = await mk(a, 'weekly', '2027-01-04');
+    expect((await h.call(`/v1/bills/${id}/paid`, { method: 'POST', headers: a.auth, json: { expectedDueDate: '2027-01-04' } })).status).toBe(200);
+    const dup = await h.call(`/v1/bills/${id}/paid`, { method: 'POST', headers: a.auth, json: { expectedDueDate: '2027-01-04' } }); expect(dup.status).toBe(409);
+    expect((await row(id))!.due_date).toBe('2027-01-11');
+  });
+  it('one-off bills are marked paid, and another user cannot touch them', async () => {
+    const a = await walletLogin(h), b = await walletLogin(h); const id = await mk(a, 'none', '2027-01-04');
+    expect((await h.call(`/v1/bills/${id}/paid`, { method: 'POST', headers: b.auth, json: {} })).status).toBe(404);
+    expect((await h.call(`/v1/bills/${id}/paid`, { method: 'POST', headers: a.auth, json: {} })).status).toBe(200); expect((await row(id))!.paid_at).not.toBeNull();
+  });
+});

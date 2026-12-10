@@ -1,1 +1,1 @@
-{"root":["./src/attempts.ts","./src/auth.ts","./src/index.ts","./src/lib.ts","./src/reconcile.ts","./src/risk.ts"],"version":"5.9.3"}
+{"root":["./src/affordability.ts","./src/attempts.ts","./src/auth.ts","./src/index.ts","./src/lib.ts","./src/reconcile.ts","./src/risk.ts"],"version":"5.9.3"}
