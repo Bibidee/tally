@@ -69,3 +69,24 @@ A withdrawal for an address with no position reads the position and rejects with
 
 ### Reproduce
 `npx vitest run tests/pda-cache.test.ts tests/earn-cpu.test.ts`; `npx tsx scripts/bench-earn-cpu.ts`; `PDA_CACHE=1 REPLAY=<recorded.json> OWNER=<addr> npx tsx scripts/profile-earn-sdk.mjs`; probe runs with `scripts/earn-cpu-probe.mjs` against a dedicated preview Worker, CPU read with `scripts/cf-worker-cpu.mjs`, combined by `scripts/earn-cpu-aggregate.mjs`.
+
+## Second pass: hardening and re-measurement (2026-12-10, main 320494c, Worker 3930253b)
+
+**Targets set for this pass: CPU p50 below 5 ms and p99 below 8 ms. They are NOT met, and no sound route to them was found.** Nothing was weakened to chase them.
+
+### What was measured
+- **Anchor `Program`/`BorshCoder` rebuild.** The SDK's own `getLendingProgram` (the function that builds `new Program(idl, {connection})`) costs about **1.0 ms warm** and **4 ms on its first call** in Node. A deposit build calls it a few times, so full reuse would save roughly 2 to 3 ms warm. It cannot be reused safely from outside: the SDK builds it internally from a module-private IDL and a per-call `connection` provider, with no injection point. Patching or aliasing the bundled SDK chunk would mean maintaining a fork of a dependency that signs money-moving instructions, so it was not done. Immutable pieces (the IDL object, discriminators, program ids) are already shared by the SDK itself; mutable state (positions, balances, exchange rates, blockhashes) is never cached by TALLY.
+- **Production edge CPU after this release** (Cloudflare `workersInvocationsAdaptive`, 3 one-minute buckets, 53 unsigned deposit preparations, 0 errors): request-weighted **p50 17.6 ms, p99 67 ms** (`evidence/after-hardening/cf-invocation-cpu-after.json`). This is the real Worker with its cron and other traffic, on a different day and placement than the earlier preview A/B (24.8 ms / 43.6 ms), so it must not be read as a further improvement; the p99 is per-minute over about 18 requests, i.e. close to the maximum, and includes cold isolates. Cold and warm isolates cannot be separated from this API.
+- **Not measured on the edge:** partial withdrawal and full redemption. No wallet that you have authorised and that holds an Earn position exists, and none may be created by broadcasting. The Earn withdrawal path was exercised on a Surfpool fork instead (full redemption), and with recorded real-SDK instructions offline. Provide such an address and `scripts/earn-cpu-probe.mjs` (`PHASE=partial|full`) plus `scripts/cf-worker-cpu.mjs` will produce the numbers.
+
+### BlockhashNotFound retry, re-measured
+60 unsigned deposit preparations against production after the change: **60 of 60 simulated successfully** (0 failures). Before: 4 of 70 (focused run) and 5 of 20 (probe runs) failed, about 6%. At a 6% rate the chance of zero failures in 60 is about 2.4%, so this supports the fix; it does not prove it (the probe does not report how many retries each request used) (`evidence/after-hardening/blockhash-retry-probe.json`).
+
+### Verification of the strengthened Earn validator
+`tests/earn-semantic.test.ts` (11) builds genuine deposit, withdraw and redeem instructions with the pinned Jupiter SDK from recorded mainnet reads and requires them to be accepted, then tampers each (amount, share count, kind, destination, mint, token program, extra data, missing account, duplicate or absent lend instruction, mint discriminator) and requires rejection. The Surfpool fork suite (real SDK, real programs, forked mainnet state) also passes with the stricter validator: Earn deposit and withdraw-all settle.
+
+### PDA cache regression beyond Earn
+`tests/pda-regression.test.ts` (4): associated-token-account derivation for 220 owners (on and off curve, both token programs) and a direct-USDC payment message are byte-identical with the cache off, cold and warm; invalid derivations still throw and are never cached; `createProgramAddressSync` and `isOnCurve` are untouched.
+
+### Verdict
+The CPU problem is **not resolved**. Free-plan CPU (10 ms) is exceeded by deposit and withdrawal preparation, before and after. Railway is not adopted: nothing has been shown that requires leaving Cloudflare Free for correctness, and no invocation has been rejected for exceeding CPU in any measurement.

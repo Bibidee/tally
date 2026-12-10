@@ -21,6 +21,15 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 - [x] Measured on Cloudflare Free with isolated preview Workers (since deleted): deposit CPU p50 30.1 ms to 24.8 ms; withdrawal position read 30.2 ms to 27.5 ms. Details and caveats in `docs/CPU.md`, raw data in `evidence/earn-cpu/`
 - [ ] Deposit and withdrawal still exceed the 10 ms Free-plan CPU target; partial and full withdrawal not measured on the edge (no authorised wallet with an Earn position); BlockhashNotFound simulation flake (~6%) now retried on identical bytes, and the Earn validator now decodes the lend instruction (both need production re-measurement; fork suite not rerun)
 
+## Hardening pass (2026-12-10, main 320494c, Worker 3930253b)
+- [x] Invoice reservation and attempt transition are one atomic D1 batch; a network refusal no longer releases the invoice (the signed bytes may still land); release only after blockhash expiry with no landing; orphan-reservation recovery; fair cron rotation; duplicate confirmed payments recorded as exceptions; interruption and concurrent-reconciliation tests (`tests/recovery.test.ts`)
+- [x] Wallet-modified transactions: blockhash bound to the review, guard instructions limited to read-only unsigned, modified bytes re-simulated before reservation; Earn validator decodes the lend instruction
+- [x] Earn reconciliation: exact asset and share deltas, full redemption must leave zero shares, exchange-rate bounds, no other mint may move; confirmed attempts tracked to finalized
+- [x] `POST /v1/affordability` (live Jupiter quotes for the exact amount, CoinGecko reference cost, effect on bills due in 30 days) and pay-page options; recurring bills roll forward (migration 0003); Plan shows every due date in 30 days and an earmark editor; accessible-value wording says estimate, not combined capacity
+- [x] Suites on the final code: offline 257, live 10, Surfpool fork 7 (Surfpool 1.9.0, settlement on a local fork, not mainnet); production smoke after deploy; BlockhashNotFound 0 of 60 failed
+- [ ] CPU targets (p50 below 5 ms, p99 below 8 ms) NOT met; edge p50 about 18 ms after this release (see `docs/CPU.md`). Partial and full withdrawal edge CPU still needs an authorised wallet with an Earn position
+- [ ] Owner actions that cannot be done from here: rotate the credentials pasted in chat, delete the Cloudflare `tally-deploy` token, remove stale Privy origins; eligibility review for any jurisdiction is the team's decision and no geographic restriction has been circumvented
+
 ## Outstanding (not claimed)
 - [ ] No real mainnet settlement exists (evidence level D). Mainnet payments are simulated and fork-tested only
 - [x] Privy sign-in automated on production with a Privy test account (`npm run test:e2e:login`): modal, code step, authenticated Worker calls (200), embedded wallet address shown. Signing and external wallets are still not automated

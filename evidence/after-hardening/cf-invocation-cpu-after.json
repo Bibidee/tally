@@ -1,0 +1,47 @@
+{
+  "kind": "cloudflare-invocation-cpu",
+  "script": "tally-api",
+  "since": "2026-12-10T07:54:00Z",
+  "until": "2026-12-10T07:57:20.084Z",
+  "rows": [
+    {
+      "minute": "2026-12-10T07:54:00Z",
+      "status": "success",
+      "requests": 18,
+      "errors": 0,
+      "subrequests": 90,
+      "cpuP50Ms": 18.07,
+      "cpuP75Ms": 23.11,
+      "cpuP99Ms": 57.63,
+      "cpuP999Ms": 57.63,
+      "wallP50Ms": 158.32,
+      "wallP99Ms": 228.2
+    },
+    {
+      "minute": "2026-12-10T07:55:00Z",
+      "status": "success",
+      "requests": 19,
+      "errors": 0,
+      "subrequests": 90,
+      "cpuP50Ms": 16.14,
+      "cpuP75Ms": 27.34,
+      "cpuP99Ms": 81.65,
+      "cpuP999Ms": 81.65,
+      "wallP50Ms": 176.22,
+      "wallP99Ms": 1056.72
+    },
+    {
+      "minute": "2026-12-10T07:56:00Z",
+      "status": "success",
+      "requests": 16,
+      "errors": 0,
+      "subrequests": 80,
+      "cpuP50Ms": 18.73,
+      "cpuP75Ms": 21.03,
+      "cpuP99Ms": 60.01,
+      "cpuP999Ms": 60.01,
+      "wallP50Ms": 158.13,
+      "wallP99Ms": 221.2
+    }
+  ]
+}
