@@ -3,7 +3,7 @@ import bs58 from 'bs58';
 import { MAINNET, MAX_PAYMENT_USDC_BASE, QUOTE_TTL_SECONDS } from '@tally/contracts';
 import { preparePayment, prepareEarn, RpcError } from '@tally/adapters';
 import {
-  decode, validatePaymentMessage, validateEarnMessage, checkSignedMatchesReview, reconcileSettlement, earnDeltaSummary, fiatMinorToMicroUsdUp,
+  reconcileEarn, decode, validatePaymentMessage, validateEarnMessage, checkSignedMatchesReview, reconcileSettlement, earnDeltaSummary, fiatMinorToMicroUsdUp,
   TxRejected, sha256Hex as engineSha, type PaymentIntentSpec, type EarnIntentSpec,
 } from '@tally/engine';
 import { Env, HttpError, nowIso, addSeconds, randomId, services, assertFlow, audit } from './lib';
@@ -192,8 +192,10 @@ function rehydrateEarn(s: any): EarnIntentSpec { return { owner: s.owner, action
 /** Reconcile one submitted attempt from trusted RPC. Never marks settled from a signature, simulation or client claim. */
 export async function reconcileAttempt(env: Env, attemptId: string) {
   const att = await env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(attemptId).first<AttemptRow>();
-  if (!att || att.state !== 'submitted' || !att.signature) return att;
+  // 'confirmed' attempts keep being tracked until 'finalized' (cluster-confirmed is not final); 'submitted' ones until they land or provably cannot.
+  if (!att || (att.state !== 'submitted' && att.state !== 'confirmed') || !att.signature) return att;
   const { rpc } = services(env); const st = await rpc.signatureStatus(att.signature);
+  if (!st && att.state === 'confirmed') return att; // never demote a confirmed settlement on a missing status (RPC lag)
   if (!st) {
     if ((await rpc.blockHeight()) > att.last_valid_block_height + 150) { // beyond blockhash validity + search margin: cannot land anymore
       await env.DB.prepare("UPDATE payment_attempts SET state='expired', updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), att.id).run();
@@ -231,14 +233,16 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
     }
   } else {
     if (!tx) return att;
-    if (tx.err) { await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(`onchain_error:${JSON.stringify(tx.err).slice(0, 200)}`, nowIso(), att.id).run(); return att; }
-    const d = earnDeltaSummary(tx, spec.owner, MAINNET.usdc.mint, spec.fToken);
-    const dep = att.kind === 'earn_deposit'; const ok = dep ? d.assetDelta < 0n && d.shareDelta > 0n : d.assetDelta > 0n && d.shareDelta < 0n;
-    if (!ok) { await env.DB.prepare("UPDATE payment_attempts SET state='exception', exception_reason='unexpected_balance_effects', updated_at=? WHERE id=?").bind(nowIso(), att.id).run(); return att; }
+    const out = reconcileEarn(tx, { owner: spec.owner, action: att.kind === 'earn_deposit' ? 'deposit' : 'withdraw', asset: MAINNET.usdc.mint, fToken: spec.fToken, amountBase: BigInt(spec.amountBase), ...(spec.shares !== undefined ? { shares: BigInt(spec.shares) } : {}) });
+    if (out.state === 'pending') return att;
+    if (out.state === 'failed') { await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=? AND state IN ('submitted','confirmed')").bind(`onchain_error:${out.reason}`, nowIso(), att.id).run(); return att; }
+    if (out.state === 'exception') {
+      await env.DB.prepare("UPDATE payment_attempts SET state='exception', exception_reason=?, updated_at=? WHERE id=? AND state IN ('submitted','confirmed')").bind(`${out.reason}; asset_delta:${out.assetDelta}; share_delta:${out.shareDelta}`, nowIso(), att.id).run(); return att;
+    }
     await env.DB.batch([
-      env.DB.prepare('UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN (\'submitted\',\'confirmed\')').bind(commitment, nowIso(), att.id),
+      env.DB.prepare("UPDATE payment_attempts SET state=?, updated_at=? WHERE id=? AND state IN ('submitted','confirmed')").bind(out.state, nowIso(), att.id),
       env.DB.prepare('INSERT INTO transaction_receipts (signature, attempt_id, kind, commitment, slot, block_time, fee_lamports, asset_delta_base, share_delta_base, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(signature) DO UPDATE SET commitment=excluded.commitment, verified_at=excluded.verified_at')
-        .bind(att.signature, att.id, att.kind, commitment, tx.slot, tx.blockTime, String(tx.feeLamports), d.assetDelta.toString(), d.shareDelta.toString(), nowIso()),
+        .bind(att.signature, att.id, att.kind, out.state, out.slot, out.blockTime, String(out.feeLamports), out.assetDelta.toString(), out.shareDelta.toString(), nowIso()),
     ]);
   }
   return env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(att.id).first<AttemptRow>();

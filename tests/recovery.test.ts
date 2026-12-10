@@ -190,3 +190,14 @@ describe('wallet-modified transactions', () => {
     const r = await submit(a); expect(r.status).toBe(422); expect(node.sent).toHaveLength(0);
   });
 });
+
+describe('finality tracking', () => {
+  it('a confirmed attempt keeps being tracked and is upgraded to finalized; a missing status never demotes it', async () => {
+    const i = await mkInvoice(); const a = await prepare(i); await submit(a);
+    node.statuses.set(a.sig, { slot: 5, err: null, confirmationStatus: 'confirmed' }); node.txs.set(a.sig, landed(i, a.payer.publicKey));
+    await reconcileAttempt(h.env, a.attemptId); expect((await attRow(a.attemptId))!.state).toBe('confirmed');
+    node.statuses.clear(); node.height = LV + 5000; await reconcileAttempt(h.env, a.attemptId); expect((await attRow(a.attemptId))!.state).toBe('confirmed'); expect((await invRow(i.id))!.s).toBe(a.sig);
+    node.statuses.set(a.sig, { slot: 5, err: null, confirmationStatus: 'finalized' }); await reconcileAttempt(h.env, a.attemptId); expect((await attRow(a.attemptId))!.state).toBe('finalized');
+    const rc = await h.DB.prepare('SELECT commitment FROM transaction_receipts WHERE signature=?').bind(a.sig).first<{ commitment: string }>(); expect(rc!.commitment).toBe('finalized');
+  });
+});

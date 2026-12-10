@@ -40,6 +40,9 @@ export async function reconcileOpenWork(env: Env) {
   const open = await env.DB.prepare("SELECT id FROM payment_attempts WHERE state='submitted' ORDER BY updated_at LIMIT 8").all<{ id: string }>();
   for (const a of open.results) await env.DB.prepare("UPDATE payment_attempts SET updated_at=? WHERE id=? AND state='submitted'").bind(nowIso(), a.id).run();
   for (const a of open.results) await reconcileAttempt(env, a.id).catch(() => undefined);
+  // finality: attempts that are confirmed but not yet finalized keep being checked (bounded, oldest first)
+  const confirmed = await env.DB.prepare("SELECT id FROM payment_attempts WHERE state='confirmed' ORDER BY updated_at LIMIT 4").all<{ id: string }>();
+  for (const a of confirmed.results) { await env.DB.prepare("UPDATE payment_attempts SET updated_at=? WHERE id=? AND state='confirmed'").bind(nowIso(), a.id).run(); await reconcileAttempt(env, a.id).catch(() => undefined); }
   await recoverOrphanReservations(env).catch(() => undefined);
   await env.DB.prepare("UPDATE payment_attempts SET state='expired', updated_at=? WHERE state='simulated' AND expires_at < ?").bind(t, t).run();
   await env.DB.prepare("UPDATE invoices SET state='expired', updated_at=? WHERE state IN ('pending','quoted') AND expires_at < ?").bind(t, t).run();

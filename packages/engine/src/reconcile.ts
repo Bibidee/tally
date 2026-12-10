@@ -63,3 +63,47 @@ export function classifyAdditionalPayment(settledSignature: string | null, newSi
 export function earnDeltaSummary(tx: FetchedTx, owner: string, asset: string, fToken: string) {
   return { assetDelta: sumDelta(tx.preTokenBalances, tx.postTokenBalances, owner, asset), shareDelta: sumDelta(tx.preTokenBalances, tx.postTokenBalances, owner, fToken) };
 }
+
+export interface EarnSpecForReconcile { owner: string; action: 'deposit' | 'withdraw'; asset: string; fToken: string; amountBase: bigint; shares?: bigint }
+export type EarnOutcome =
+  | { state: 'confirmed' | 'finalized'; assetDelta: bigint; shareDelta: bigint; postShares: bigint; feeLamports: number; slot: number; blockTime: number | null; impliedRateMilli: bigint }
+  | { state: 'failed'; reason: string }
+  | { state: 'exception'; reason: string; assetDelta: bigint; shareDelta: bigint }
+  | { state: 'pending' };
+
+/** The jlUSDC exchange rate (assets per share) starts at 1.0 and only grows; a settlement outside this band is not an Earn settlement we understand. */
+const RATE_MIN_MILLI = 1_000n; const RATE_MAX_MILLI = 2_000n;
+
+/**
+ * Exact financial assertions for a landed Earn transaction. A sign check is not enough:
+ *  - deposit: the owner's USDC falls by EXACTLY the reviewed amount and shares are minted;
+ *  - partial withdrawal: USDC rises by EXACTLY the reviewed amount (Lend rounds shares burned up, never the assets paid) and shares are burned;
+ *  - full redemption: EXACTLY the reviewed number of shares is burned, USDC is received, and the owner's fToken balance afterwards is ZERO;
+ *  - the owner's balances in every other mint are unchanged;
+ *  - the implied exchange rate (assets per share) lies in [1.0, 2.0], which bounds rounding and rules out a mis-priced settlement.
+ */
+export function reconcileEarn(tx: FetchedTx | null, s: EarnSpecForReconcile): EarnOutcome {
+  if (!tx) return { state: 'pending' };
+  if (tx.err) return { state: 'failed', reason: JSON.stringify(tx.err).slice(0, 200) };
+  const assetDelta = sumDelta(tx.preTokenBalances, tx.postTokenBalances, s.owner, s.asset);
+  const shareDelta = sumDelta(tx.preTokenBalances, tx.postTokenBalances, s.owner, s.fToken);
+  const postShares = tx.postTokenBalances.filter(x => x.owner === s.owner && x.mint === s.fToken).reduce((a, x) => a + BigInt(x.amount), 0n);
+  const ex = (reason: string): EarnOutcome => ({ state: 'exception', reason, assetDelta, shareDelta });
+  const mints = new Set([...tx.preTokenBalances, ...tx.postTokenBalances].filter(x => x.owner === s.owner).map(x => x.mint));
+  for (const m of mints) if (m !== s.asset && m !== s.fToken && sumDelta(tx.preTokenBalances, tx.postTokenBalances, s.owner, m) !== 0n) return ex('unexpected_balance_change_in_other_mint');
+  const abs = (v: bigint) => (v < 0n ? -v : v);
+  if (s.action === 'deposit') {
+    if (assetDelta !== -s.amountBase) return ex('deposit_amount_mismatch');
+    if (shareDelta <= 0n) return ex('deposit_minted_no_shares');
+  } else if (s.shares !== undefined) {
+    if (shareDelta !== -s.shares) return ex('redeem_share_count_mismatch');
+    if (postShares !== 0n) return ex('redeem_left_shares_behind');
+    if (assetDelta <= 0n) return ex('redeem_paid_no_assets');
+  } else {
+    if (assetDelta !== s.amountBase) return ex('withdraw_amount_mismatch');
+    if (shareDelta >= 0n) return ex('withdraw_burned_no_shares');
+  }
+  const impliedRateMilli = (abs(assetDelta) * 1_000n) / abs(shareDelta);
+  if (impliedRateMilli < RATE_MIN_MILLI || impliedRateMilli > RATE_MAX_MILLI) return ex('implied_exchange_rate_out_of_bounds');
+  return { state: tx.commitment, assetDelta, shareDelta, postShares, feeLamports: tx.feeLamports, slot: tx.slot, blockTime: tx.blockTime, impliedRateMilli };
+}
