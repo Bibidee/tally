@@ -1,5 +1,7 @@
 # Demonstration script (about 4 minutes)
 
+Structure: **CoinGecko is the defining intelligence layer and gets the most time (steps 1 to 3); Solana is the genuine execution layer (steps 4 and 5).** Rehearsed against production by `scripts/demo-rehearsal.mjs` (result in `evidence/demo-rehearsal.json`). Every spoken claim below maps to a level; if a claim has no level here, do not say it.
+
 Every claim below is tagged with its evidence level (see `docs/EVIDENCE.md`): **A** offline test, **B** mainnet simulation (nothing sent), **C** Surfpool fork execution (local, not mainnet), **D** confirmed mainnet settlement. **No level-D evidence exists yet**; do not present anything here as a settled mainnet payment.
 
 1. **CoinGecko is the intelligence layer (B).** Open My Money with a public address (`/explore/<address>`). Show reference value versus accessible value and the gap. Click a holding: CoinGecko pool liquidity, holder concentration, volatility and price age explain *why* a token is not worth its spot price. Turn the CoinGecko adapter off in the live test (`npm run test:live`, "CoinGecko is indispensable") and the valuation, flags and planning visibly degrade while Solana ownership stays correct.

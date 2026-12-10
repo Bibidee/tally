@@ -29,3 +29,7 @@ transaction_receipts, invoice_exceptions, market_observations, notification_even
 Privy users: RS/ES256 JWT verified locally against the app JWKS; linked Solana wallets read server-side with the app secret.
 External-wallet fallback: single-use signed challenge (Ed25519, Web Crypto) → opaque origin-bound D1 session (SHA-256 token hash).
 No delegated signing; TALLY never holds keys.
+
+
+## Provider confirmations (Jupiter developer support, relayed by the owner, 2026-12-10)
+Jupiter developer support confirmed, in answer to our questions: **ExactOut is not recommended**; Jupiter's protocols are **mainnet-only**; and there are **no issues or restrictions for Nigerian users or for Cloudflare Workers**. The architecture already matches: payments solve a bounded ExactIn input so the *enforced* minimum output covers the exact USDC amount (ExactOut is never assumed or used); TALLY targets Solana mainnet only (no devnet mode, mainnet-beta is the only value the schema accepts); and the Worker runs on Cloudflare. This is the provider's statement, not something TALLY verified independently; keep the support email. Nothing in the architecture changed because of it.

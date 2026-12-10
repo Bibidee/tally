@@ -9,7 +9,7 @@ spend, get paid in USDC, pay exactly, and earn on idle USDC, with every transact
   visibly degrades (non-USDC holdings become "unpriced", fiat/NGN totals and risk flags disappear, Plan coverage becomes "unknown");
   see `tests/live/api.live.ts`.
 * **Solana is the execution layer.** Atomic Jupiter swap + exact USDC transfer in one transaction (ExactIn solved so the *enforced*
-  minimum output covers the exact requirement, ExactOut is never assumed), Jupiter Lend (Earn) deposit/withdraw, reconciliation against
+  minimum output covers the exact requirement, ExactOut is never assumed, and Jupiter support has confirmed it is not recommended), Jupiter Lend (Earn) deposit/withdraw, reconciliation against
   chain state (a signature alone is never a receipt).
 
 Stack: Next.js (Vercel) · Cloudflare Workers + D1 · Jupiter Swap V2 + Earn · Helius RPC · Privy (email embedded wallets + external Solana wallets).

@@ -1,0 +1,60 @@
+{
+  "kind": "ops-measurement",
+  "generatedAt": "2026-12-10T10:15:59.871Z",
+  "node": "v22.23.5",
+  "note": "Local Node CPU is a proxy for Worker CPU. Nothing was signed with a funded key or broadcast. Subrequests = outbound fetch calls (Workers Free allows 50 per invocation).",
+  "submissionValidation": {
+    "runs": 12,
+    "firstCpuMs": 34.75,
+    "warmCpuMsMedian": 11.28,
+    "warmCpuMsMax": 20,
+    "wallMsMedian": 5.8,
+    "subrequestsPerRun": {
+      "local-rpc:getBlockHeight": 1,
+      "local-rpc:sendTransaction": 1
+    },
+    "subrequestsTotalPerRun": 2
+  },
+  "scheduledReconciliation": {
+    "runs": 8,
+    "firstCpuMs": 21.2,
+    "warmCpuMsMedian": 19.71,
+    "warmCpuMsMax": 55.92,
+    "wallMsMedian": 15.7,
+    "subrequestsPerRun": {
+      "local-rpc:getSignatureStatuses": 8,
+      "local-rpc:getTransaction": 8
+    },
+    "subrequestsTotalPerRun": 16,
+    "attemptsPerTick": 8,
+    "note": "one cron tick reconciling 8 landed payments (the configured per-tick bound); finality tracking adds up to 4 more reads"
+  },
+  "affordability": {
+    "runs": 4,
+    "firstCpuMs": 284.46,
+    "warmCpuMsMedian": 167.46,
+    "warmCpuMsMax": 291.37,
+    "wallMsMedian": 6986.4,
+    "subrequestsPerRun": {
+      "mainnet.helius-rpc.com": 3,
+      "pro-api.coingecko.com": 1,
+      "api.jup.ag": 2
+    },
+    "subrequestsTotalPerRun": 6,
+    "includes": "wallet analysis (cold per currency) + up to 4 sized candidates; real CoinGecko, Helius and Jupiter, read-only"
+  },
+  "multiWalletPlanning": {
+    "runs": 4,
+    "firstCpuMs": 613.11,
+    "warmCpuMsMedian": 311.02,
+    "warmCpuMsMax": 320.91,
+    "wallMsMedian": 1096.6,
+    "subrequestsPerRun": {
+      "mainnet.helius-rpc.com": 6,
+      "api.jup.ag": 1
+    },
+    "subrequestsTotalPerRun": 7,
+    "wallets": 3,
+    "includes": "three wallet analyses (cold per currency), CoinGecko prices/FX, quotes for the top holdings, Earn position reads, D1 writes"
+  }
+}
