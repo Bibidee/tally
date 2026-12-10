@@ -98,9 +98,9 @@ describe('submit path: one invoice, one broadcast', () => {
     const bad = await submit({ attemptId: a.attemptId, signed: Buffer.from(t.serialize()).toString('base64') }); expect(bad.status).toBe(422);
     expect(rpc.sent).toHaveLength(0); expect(await inv(i.id)).toEqual({ state: 'quoted', r: null });
   });
-  it('a definitive network rejection releases the reservation so exactly one retry can proceed', async () => {
+  it('a definitive network rejection HOLDS the reservation (signed bytes may still be sent elsewhere); a retry is blocked until blockhash expiry', async () => {
     rpc.sent.length = 0; const i = await mkInvoice(); const a = await prepare(i); rpc.rejectNext = true;
-    const r = await submit(a); expect(r.status).toBe(422); expect(await code(r)).toBe('RPC_REJECTED'); expect(await inv(i.id)).toEqual({ state: 'pending', r: null });
-    const b = await prepare(i); const ok = await submit(b); expect(ok.status).toBe(200); expect(rpc.sent).toHaveLength(1);
+    const r = await submit(a); expect(r.status).toBe(422); expect(await code(r)).toBe('RPC_REJECTED'); expect(await inv(i.id)).toEqual({ state: 'submitted', r: a.attemptId });
+    const b = await prepare(i); const blocked = await submit(b); expect(blocked.status).toBe(409); expect(rpc.sent).toHaveLength(0); // release happens in reconciliation (tests/recovery.test.ts)
   });
 });

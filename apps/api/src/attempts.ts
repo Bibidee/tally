@@ -108,30 +108,38 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
   if (payerKey !== att.payer || !sigBytes || sigBytes.every(b => b === 0) || !(await verifyEd25519(payerKey, tx.message.serialize(), sigBytes))) throw new HttpError(422, 'BAD_SIGNATURE', 'The payer signature is missing or does not match the signed message.');
   const signature = bs58.encode(sigBytes);
 
-  // 1) reserve the invoice (one attempt per invoice, ever, at a time); 2) one-time attempt transition. Nothing is broadcast before both succeed.
-  if (att.invoice_id) {
-    const rv = await reserveInvoice(env, att.invoice_id, att.id);
-    if (!rv.ok) {
-      if (rv.sameAttempt) { const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true }; }
-      await env.DB.prepare("UPDATE payment_attempts SET state='expired', exception_reason=?, updated_at=? WHERE id=? AND state='simulated'").bind(`superseded:${rv.code}`, nowIso(), att.id).run();
-      await audit(env, att.payer, 'submit.blocked', att.id, { code: rv.code });
-      throw new HttpError(409, rv.code, rv.message);
+  // Reserve the invoice AND move the attempt to 'submitted' in ONE atomic D1 batch: a crash can never leave an invoice reserved by an
+  // attempt that was never recorded as submitted (or the reverse). Nothing is broadcast before both writes are durable.
+  const t = nowIso();
+  const stmts = [] as ReturnType<typeof env.DB.prepare>[];
+  if (att.invoice_id) stmts.push(reserveStatement(env, att.invoice_id, att.id, t));
+  stmts.push(env.DB.prepare("UPDATE payment_attempts SET state='submitted', signature=?, signed_digest=?, submitted_at=?, updated_at=? WHERE id=? AND state='simulated' AND (invoice_id IS NULL OR EXISTS (SELECT 1 FROM invoices i WHERE i.id=payment_attempts.invoice_id AND i.reserved_attempt_id=payment_attempts.id AND i.state='submitted'))")
+    .bind(signature, digest, t, t, att.id));
+  const res = await env.DB.batch(stmts);
+  const reserved = att.invoice_id ? res[0]!.meta.changes > 0 : true; const moved = res[res.length - 1]!.meta.changes > 0;
+  if (!moved) {
+    if (att.invoice_id && reserved) await releaseInvoice(env, att.invoice_id, att.id); // reserved but attempt was not movable: undo (nothing was broadcast)
+    const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>();
+    if (att.invoice_id && !reserved) {
+      const d = await diagnoseReservation(env, att.invoice_id, att.id, t);
+      if (d.sameAttempt) return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true };
+      await env.DB.prepare("UPDATE payment_attempts SET state='expired', exception_reason=?, updated_at=? WHERE id=? AND state='simulated'").bind(`superseded:${d.code}`, nowIso(), att.id).run();
+      await audit(env, att.payer, 'submit.blocked', att.id, { code: d.code });
+      throw new HttpError(409, d.code, d.message);
     }
-  }
-  const moved = await env.DB.prepare("UPDATE payment_attempts SET state='submitted', signature=?, signed_digest=?, submitted_at=?, updated_at=? WHERE id=? AND state='simulated'").bind(signature, digest, nowIso(), nowIso(), att.id).run();
-  if (!moved.meta.changes) {
-    if (att.invoice_id) await releaseInvoice(env, att.invoice_id, att.id);
-    const cur = await env.DB.prepare('SELECT signature, state FROM payment_attempts WHERE id=?').bind(att.id).first<{ signature: string; state: string }>(); return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true };
+    return { id: att.id, signature: cur?.signature, state: cur?.state, idempotent: true };
   }
   try {
     const sent = await rpc.sendSigned(a.signedTransaction);
     if (sent !== signature) await audit(env, att.payer, 'submit.signature_mismatch', att.id);
     await audit(env, att.payer, 'submit.broadcast', att.id, { signature, kind: att.kind });
   } catch (e) {
-    if (e instanceof RpcError && e.rpcCode !== null) { // definitive RPC rejection (preflight): never landed, no fee
-      await env.DB.prepare("UPDATE payment_attempts SET state='failed', exception_reason=?, updated_at=? WHERE id=?").bind(`rpc_rejected:${e.message.slice(0, 200)}`, nowIso(), att.id).run();
-      if (att.invoice_id) await releaseInvoice(env, att.invoice_id, att.id);
-      throw new HttpError(422, 'RPC_REJECTED', `The network rejected the transaction before it landed (no fee charged): ${simulationHintText(e.message)}`);
+    if (e instanceof RpcError && e.rpcCode !== null) {
+      // The node refused it, but the signed bytes exist outside our control and could still be sent elsewhere while the blockhash is
+      // valid. The reservation is therefore HELD (attempt stays 'submitted') and only released by reconciliation once the blockhash has
+      // expired and no landing was found. This is what makes "never release while it may still settle" true.
+      await env.DB.prepare("UPDATE payment_attempts SET exception_reason=?, updated_at=? WHERE id=? AND state='submitted'").bind(`rpc_rejected:${e.message.slice(0, 200)}`, nowIso(), att.id).run();
+      throw new HttpError(422, 'RPC_REJECTED', `The network rejected the transaction (${simulationHintText(e.message)}). The request stays locked until the transaction's blockhash expires (about two minutes) so it cannot be paid twice; then you can retry.`);
     }
     // unknown outcome (timeout/network): keep 'submitted', it may have landed. Reconcile by signature; never auto-resend.
   }
@@ -142,19 +150,25 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
  * Atomically reserve an invoice for ONE attempt before anything is broadcast. A single conditional UPDATE is the only gate:
  * it succeeds only while the invoice is open (pending/quoted), unexpired, uncancelled, unsettled and unreserved.
  */
+export const reserveStatement = (env: Env, invoiceId: string, attemptId: string, t: string) => env.DB.prepare("UPDATE invoices SET state='submitted', reserved_attempt_id=?, updated_at=? WHERE id=? AND reserved_attempt_id IS NULL AND state IN ('pending','quoted') AND expires_at > ? AND cancelled_at IS NULL AND settled_signature IS NULL")
+  .bind(attemptId, t, invoiceId, t);
+
 export async function reserveInvoice(env: Env, invoiceId: string, attemptId: string): Promise<{ ok: true } | { ok: false; code: string; message: string; sameAttempt: boolean }> {
   const t = nowIso();
-  const r = await env.DB.prepare("UPDATE invoices SET state='submitted', reserved_attempt_id=?, updated_at=? WHERE id=? AND reserved_attempt_id IS NULL AND state IN ('pending','quoted') AND expires_at > ? AND cancelled_at IS NULL AND settled_signature IS NULL")
-    .bind(attemptId, t, invoiceId, t).run();
+  const r = await reserveStatement(env, invoiceId, attemptId, t).run();
   if (r.meta.changes) return { ok: true };
+  return { ok: false, ...(await diagnoseReservation(env, invoiceId, attemptId, t)) };
+}
+
+export async function diagnoseReservation(env: Env, invoiceId: string, attemptId: string, t: string): Promise<{ code: string; message: string; sameAttempt: boolean }> {
   const inv = await env.DB.prepare('SELECT state, expires_at, cancelled_at, settled_signature, reserved_attempt_id FROM invoices WHERE id=?').bind(invoiceId).first<{ state: string; expires_at: string; cancelled_at: string | null; settled_signature: string | null; reserved_attempt_id: string | null }>();
-  if (!inv) return { ok: false, code: 'NOT_FOUND', message: 'Payment request not found.', sameAttempt: false };
-  if (inv.reserved_attempt_id === attemptId) return { ok: false, code: 'ALREADY_SUBMITTED', message: 'This payment was already submitted.', sameAttempt: true };
-  if (inv.settled_signature || inv.state === 'confirmed') return { ok: false, code: 'ALREADY_PAID', message: 'This request is already settled; a second payment is blocked to prevent a duplicate.', sameAttempt: false };
-  if (inv.cancelled_at || inv.state === 'cancelled') return { ok: false, code: 'CANCELLED', message: 'This request was cancelled; no payment was sent.', sameAttempt: false };
-  if (inv.expires_at <= t || inv.state === 'expired') return { ok: false, code: 'EXPIRED', message: 'This request expired; no payment was sent.', sameAttempt: false };
-  if (inv.reserved_attempt_id || inv.state === 'submitted') return { ok: false, code: 'PAYMENT_IN_FLIGHT', message: 'Another payment for this request is already in flight; yours was not sent.', sameAttempt: false };
-  return { ok: false, code: 'NOT_PAYABLE', message: `This request is ${inv.state} and cannot take a payment.`, sameAttempt: false };
+  if (!inv) return { code: 'NOT_FOUND', message: 'Payment request not found.', sameAttempt: false };
+  if (inv.reserved_attempt_id === attemptId) return { code: 'ALREADY_SUBMITTED', message: 'This payment was already submitted.', sameAttempt: true };
+  if (inv.settled_signature || inv.state === 'confirmed') return { code: 'ALREADY_PAID', message: 'This request is already settled; a second payment is blocked to prevent a duplicate.', sameAttempt: false };
+  if (inv.cancelled_at || inv.state === 'cancelled') return { code: 'CANCELLED', message: 'This request was cancelled; no payment was sent.', sameAttempt: false };
+  if (inv.expires_at <= t || inv.state === 'expired') return { code: 'EXPIRED', message: 'This request expired; no payment was sent.', sameAttempt: false };
+  if (inv.reserved_attempt_id || inv.state === 'submitted') return { code: 'PAYMENT_IN_FLIGHT', message: 'Another payment for this request is already in flight; yours was not sent.', sameAttempt: false };
+  return { code: 'NOT_PAYABLE', message: `This request is ${inv.state} and cannot take a payment.`, sameAttempt: false };
 }
 
 /** Release the reservation only if this attempt still holds it (never clears another attempt's reservation or a settled invoice). */
@@ -200,6 +214,11 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
           .bind(att.signature, att.id, att.invoice_id, 'payment', out.state, out.slot, out.blockTime, String(out.feeLamports), out.recipientDelta.toString(), out.payerSolDelta.toString(), nowIso()),
         env.DB.prepare("UPDATE invoices SET state='confirmed', settled_signature=?, updated_at=? WHERE id=? AND settled_signature IS NULL").bind(att.signature, nowIso(), att.invoice_id),
       ]);
+      // Another confirmed transfer may already have settled this invoice (e.g. an external payer using the same reference). Never hide it:
+      // our transfer is real money moved, so record it as a duplicate exception for refund/review instead of silently overwriting.
+      const cur = await env.DB.prepare('SELECT settled_signature FROM invoices WHERE id=?').bind(att.invoice_id).first<{ settled_signature: string | null }>();
+      if (cur?.settled_signature && cur.settled_signature !== att.signature)
+        await env.DB.prepare('INSERT OR IGNORE INTO invoice_exceptions (signature, invoice_id, reason, recipient_delta_base, observed_at) VALUES (?,?,?,?,?)').bind(att.signature, att.invoice_id, 'duplicate_payment_confirmed', out.recipientDelta.toString(), nowIso()).run();
       const inv = await env.DB.prepare('SELECT user_id, title FROM invoices WHERE id=?').bind(att.invoice_id).first<{ user_id: string; title: string }>();
       if (inv) await env.DB.prepare('INSERT OR IGNORE INTO notification_events (id, user_id, kind, title, body, created_at) VALUES (?,?,?,?,?,?)').bind(`pay-${att.signature.slice(0, 24)}`, inv.user_id, 'payment_confirmed', 'Payment confirmed', `"${inv.title}" was paid and verified on Solana mainnet.`, nowIso()).run();
     }
