@@ -4,7 +4,11 @@ import { getDepositIxs, getWithdrawIxs, getRedeemIxs, getLendingTokenDetails, ge
 import { MAINNET } from '@tally/contracts';
 import { decode, validateEarnMessage, TxRejected, assertU64, type EarnIntentSpec } from '@tally/engine';
 import { MainnetRpc } from './helius';
+import { installPdaCache } from './pda-cache';
 import type { JupiterClient } from './jupiter';
+
+// Memoizes pure program-address derivation only (see pda-cache.ts); never balances, positions, blockhashes or decisions.
+installPdaCache();
 
 export interface EarnMarket {
   asset: string; fToken: string; symbol: 'USDC';
@@ -64,7 +68,9 @@ export async function prepareEarn(a: { rpc: MainnetRpc; connection: Connection; 
   const spec: EarnIntentSpec = { owner: a.owner, action: a.action, asset: MAINNET.usdc.mint, fToken: MAINNET.earnUsdcFToken, amountBase: amount };
   const rep = validateEarnMessage(decode(msg, []), spec);
   const tx = new VersionedTransaction(msg);
-  const sim = await a.rpc.simulate(tx, [a.owner]);
-  return { spec, messageB64: Buffer.from(msg.serialize()).toString('base64'), unsignedTxB64: Buffer.from(tx.serialize()).toString('base64'), blockhash: bh.blockhash,
+  // Serialize exactly once; the RPC and wallet receive the same unsigned bytes.
+  const unsignedTxB64 = Buffer.from(tx.serialize()).toString('base64');
+  const sim = await a.rpc.simulateSerialized(unsignedTxB64, [a.owner]);
+  return { spec, messageB64: Buffer.from(msg.serialize()).toString('base64'), unsignedTxB64, blockhash: bh.blockhash,
     lastValidBlockHeight: bh.lastValidBlockHeight, simulation: { ok: !sim.value.err, err: sim.value.err, unitsConsumed: sim.value.unitsConsumed }, lendInstructions: rep.lendInstructions };
 }

@@ -52,7 +52,11 @@ export class MainnetRpc {
 
   /** Simulate the exact message without sigVerify; request post-state for payer + recipient token accounts. */
   async simulate(tx: VersionedTransaction, accounts: string[]) {
-    const b64 = Buffer.from(tx.serialize()).toString('base64');
+    return this.simulateSerialized(Buffer.from(tx.serialize()).toString('base64'), accounts);
+  }
+
+  /** Internal preparation path: simulate the same base64 bytes returned for wallet review. */
+  async simulateSerialized(b64: string, accounts: string[]) {
     return this.call<{ value: { err: unknown; logs: string[] | null; unitsConsumed?: number; accounts?: ({ lamports: number; data: [string, string]; owner: string } | null)[] } }>(
       'simulateTransaction', [b64, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed', accounts: { encoding: 'base64', addresses: accounts } }]);
   }

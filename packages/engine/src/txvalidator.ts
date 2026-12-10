@@ -32,14 +32,24 @@ export interface DecodedIx { programId: string; keys: { pubkey: string; isSigner
 export interface DecodedMessage { feePayer: string; blockhash: string; ixs: DecodedIx[]; requiredSigners: string[]; lookupTables: string[] }
 
 export function decode(msg: VersionedMessage, tables: AddressLookupTableAccount[]): DecodedMessage {
-  const needed = msg.addressTableLookups.map(l => l.accountKey.toBase58());
-  const have = new Set(tables.map(t => t.key.toBase58()));
+  // Only memoize immutable key encodings within this synchronous decode.
+  // Never cache lookup-table state, signer flags, or decoded transactions across calls.
+  const encodings = new Map<PublicKey, string>();
+  const b58 = (key: PublicKey): string => {
+    const cached = encodings.get(key);
+    if (cached !== undefined) return cached;
+    const encoded = key.toBase58();
+    encodings.set(key, encoded);
+    return encoded;
+  };
+  const needed = msg.addressTableLookups.map(l => b58(l.accountKey));
+  const have = new Set(tables.map(t => b58(t.key)));
   for (const n of needed) if (!have.has(n)) reject('LOOKUP_TABLE_UNRESOLVED', `lookup table ${n} was not resolved from trusted state`);
   const tm = TransactionMessage.decompile(msg, { addressLookupTableAccounts: tables });
-  const requiredSigners = msg.staticAccountKeys.slice(0, msg.header.numRequiredSignatures).map(k => k.toBase58());
+  const requiredSigners = msg.staticAccountKeys.slice(0, msg.header.numRequiredSignatures).map(b58);
   return {
-    feePayer: tm.payerKey.toBase58(), blockhash: tm.recentBlockhash, requiredSigners, lookupTables: needed,
-    ixs: tm.instructions.map(i => ({ programId: i.programId.toBase58(), data: i.data, keys: i.keys.map(k => ({ pubkey: k.pubkey.toBase58(), isSigner: k.isSigner, isWritable: k.isWritable })) })),
+    feePayer: b58(tm.payerKey), blockhash: tm.recentBlockhash, requiredSigners, lookupTables: needed,
+    ixs: tm.instructions.map(i => ({ programId: b58(i.programId), data: i.data, keys: i.keys.map(k => ({ pubkey: b58(k.pubkey), isSigner: k.isSigner, isWritable: k.isWritable })) })),
   };
 }
 
