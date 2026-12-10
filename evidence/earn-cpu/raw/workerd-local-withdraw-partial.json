@@ -1,0 +1,27 @@
+{
+ "kind": "workerd-local-ab",
+ "note": "wall ms per request inside local workerd with a recorded-data fake RPC (no network); wall approximates CPU here",
+ "action": "withdraw",
+ "n": 200,
+ "bad": {
+  "base": {},
+  "cand": {}
+ },
+ "base": {
+  "ok": 200,
+  "p50": 22.79,
+  "p75": 23.66,
+  "p95": 25.66,
+  "p99": 30.39,
+  "mean": 23.07
+ },
+ "cand": {
+  "ok": 200,
+  "p50": 20.31,
+  "p75": 21.29,
+  "p95": 23.42,
+  "p99": 28.27,
+  "mean": 20.52
+ },
+ "p50DeltaMs": 2.48
+}

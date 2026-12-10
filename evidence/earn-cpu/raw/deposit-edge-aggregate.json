@@ -1,0 +1,592 @@
+{
+  "kind": "earn-cpu-before-after",
+  "phase": "deposit",
+  "generatedAt": "2026-12-10T06:04:46.712Z",
+  "cohorts": {
+    "base": {
+      "label": "baseline (main 195495b)",
+      "runs": 10,
+      "probeRowsTotal": 91,
+      "probeSimulationOk": 88,
+      "probeFailures": [
+        {
+          "status": 422,
+          "errorCode": "SIMULATION_FAILED"
+        },
+        {
+          "status": 422,
+          "errorCode": "SIMULATION_FAILED"
+        },
+        {
+          "status": 422,
+          "errorCode": "SIMULATION_FAILED"
+        }
+      ],
+      "clientWallMs": {
+        "p50": 565,
+        "p95": 738,
+        "max": 764
+      },
+      "cloudflare": {
+        "successRequests": 91,
+        "errorsAll": 0,
+        "minuteBuckets": 20,
+        "cpuP50Ms_requestWeightedMeanOfMinuteP50": 30.07,
+        "cpuP75Ms_requestWeightedMean": 39.34,
+        "cpuP99Ms_maxOfMinuteP99": 87.66,
+        "cpuP99Ms_requestWeightedMean": 54.84,
+        "cpuMinuteP50Range": [
+          19.23,
+          49.2
+        ],
+        "subrequestsPerRequest": 5,
+        "minuteRows": [
+          {
+            "minute": "2026-12-10T05:29:00Z",
+            "status": "success",
+            "requests": 7,
+            "errors": 0,
+            "subrequests": 35,
+            "cpuP50Ms": 49.2,
+            "cpuP75Ms": 53.63,
+            "cpuP99Ms": 71.75,
+            "cpuP999Ms": 71.75,
+            "wallP50Ms": 203.6,
+            "wallP99Ms": 255.28
+          },
+          {
+            "minute": "2026-12-10T05:30:00Z",
+            "status": "success",
+            "requests": 3,
+            "errors": 0,
+            "subrequests": 15,
+            "cpuP50Ms": 37.43,
+            "cpuP75Ms": 47.6,
+            "cpuP99Ms": 47.6,
+            "cpuP999Ms": 47.6,
+            "wallP50Ms": 174.37,
+            "wallP99Ms": 269.87
+          },
+          {
+            "minute": "2026-12-10T05:31:00Z",
+            "status": "success",
+            "requests": 6,
+            "errors": 0,
+            "subrequests": 30,
+            "cpuP50Ms": 34.97,
+            "cpuP75Ms": 58.72,
+            "cpuP99Ms": 87.66,
+            "cpuP999Ms": 87.66,
+            "wallP50Ms": 179.68,
+            "wallP99Ms": 253.83
+          },
+          {
+            "minute": "2026-12-10T05:32:00Z",
+            "status": "success",
+            "requests": 4,
+            "errors": 0,
+            "subrequests": 20,
+            "cpuP50Ms": 32.2,
+            "cpuP75Ms": 43.1,
+            "cpuP99Ms": 63.58,
+            "cpuP999Ms": 63.58,
+            "wallP50Ms": 160.13,
+            "wallP99Ms": 236.15
+          },
+          {
+            "minute": "2026-12-10T05:33:00Z",
+            "status": "success",
+            "requests": 5,
+            "errors": 0,
+            "subrequests": 25,
+            "cpuP50Ms": 35.32,
+            "cpuP75Ms": 45.32,
+            "cpuP99Ms": 72.14,
+            "cpuP999Ms": 72.14,
+            "wallP50Ms": 162.22,
+            "wallP99Ms": 222.7
+          },
+          {
+            "minute": "2026-12-10T05:34:00Z",
+            "status": "success",
+            "requests": 2,
+            "errors": 0,
+            "subrequests": 10,
+            "cpuP50Ms": 32.32,
+            "cpuP75Ms": 52.65,
+            "cpuP99Ms": 52.65,
+            "cpuP999Ms": 52.65,
+            "wallP50Ms": 123.04,
+            "wallP99Ms": 207.06
+          },
+          {
+            "minute": "2026-12-10T05:35:00Z",
+            "status": "success",
+            "requests": 7,
+            "errors": 0,
+            "subrequests": 35,
+            "cpuP50Ms": 33.08,
+            "cpuP75Ms": 41.1,
+            "cpuP99Ms": 41.57,
+            "cpuP999Ms": 41.57,
+            "wallP50Ms": 171.15,
+            "wallP99Ms": 246.04
+          },
+          {
+            "minute": "2026-12-10T05:36:00Z",
+            "status": "success",
+            "requests": 3,
+            "errors": 0,
+            "subrequests": 15,
+            "cpuP50Ms": 38.33,
+            "cpuP75Ms": 66.76,
+            "cpuP99Ms": 66.76,
+            "cpuP999Ms": 66.76,
+            "wallP50Ms": 162.83,
+            "wallP99Ms": 220.26
+          },
+          {
+            "minute": "2026-12-10T05:37:00Z",
+            "status": "success",
+            "requests": 8,
+            "errors": 0,
+            "subrequests": 40,
+            "cpuP50Ms": 26.24,
+            "cpuP75Ms": 27.48,
+            "cpuP99Ms": 50.35,
+            "cpuP999Ms": 50.35,
+            "wallP50Ms": 153.56,
+            "wallP99Ms": 190.87
+          },
+          {
+            "minute": "2026-12-10T05:38:00Z",
+            "status": "success",
+            "requests": 2,
+            "errors": 0,
+            "subrequests": 10,
+            "cpuP50Ms": 26.21,
+            "cpuP75Ms": 37.26,
+            "cpuP99Ms": 37.26,
+            "cpuP999Ms": 37.26,
+            "wallP50Ms": 154.14,
+            "wallP99Ms": 174.81
+          },
+          {
+            "minute": "2026-12-10T05:39:00Z",
+            "status": "success",
+            "requests": 7,
+            "errors": 0,
+            "subrequests": 35,
+            "cpuP50Ms": 34.44,
+            "cpuP75Ms": 47.21,
+            "cpuP99Ms": 76.37,
+            "cpuP999Ms": 76.37,
+            "wallP50Ms": 179.52,
+            "wallP99Ms": 239.94
+          },
+          {
+            "minute": "2026-12-10T05:40:00Z",
+            "status": "success",
+            "requests": 3,
+            "errors": 0,
+            "subrequests": 15,
+            "cpuP50Ms": 19.82,
+            "cpuP75Ms": 25.41,
+            "cpuP99Ms": 25.41,
+            "cpuP999Ms": 25.41,
+            "wallP50Ms": 149.17,
+            "wallP99Ms": 173.39
+          },
+          {
+            "minute": "2026-12-10T05:41:00Z",
+            "status": "success",
+            "requests": 6,
+            "errors": 0,
+            "subrequests": 30,
+            "cpuP50Ms": 23.61,
+            "cpuP75Ms": 27.69,
+            "cpuP99Ms": 32.29,
+            "cpuP999Ms": 32.29,
+            "wallP50Ms": 148.92,
+            "wallP99Ms": 178.15
+          },
+          {
+            "minute": "2026-12-10T05:42:00Z",
+            "status": "success",
+            "requests": 4,
+            "errors": 0,
+            "subrequests": 20,
+            "cpuP50Ms": 24.54,
+            "cpuP75Ms": 26.13,
+            "cpuP99Ms": 52.86,
+            "cpuP999Ms": 52.86,
+            "wallP50Ms": 144.98,
+            "wallP99Ms": 248.62
+          },
+          {
+            "minute": "2026-12-10T05:43:00Z",
+            "status": "success",
+            "requests": 5,
+            "errors": 0,
+            "subrequests": 25,
+            "cpuP50Ms": 24.76,
+            "cpuP75Ms": 25.66,
+            "cpuP99Ms": 36.62,
+            "cpuP999Ms": 36.62,
+            "wallP50Ms": 147.22,
+            "wallP99Ms": 155.44
+          },
+          {
+            "minute": "2026-12-10T05:44:00Z",
+            "status": "success",
+            "requests": 5,
+            "errors": 0,
+            "subrequests": 25,
+            "cpuP50Ms": 20.38,
+            "cpuP75Ms": 23.78,
+            "cpuP99Ms": 46.58,
+            "cpuP999Ms": 46.58,
+            "wallP50Ms": 139.34,
+            "wallP99Ms": 182.88
+          },
+          {
+            "minute": "2026-12-10T05:45:00Z",
+            "status": "success",
+            "requests": 4,
+            "errors": 0,
+            "subrequests": 20,
+            "cpuP50Ms": 19.23,
+            "cpuP75Ms": 34.24,
+            "cpuP99Ms": 71.72,
+            "cpuP999Ms": 71.72,
+            "wallP50Ms": 134.12,
+            "wallP99Ms": 216.97
+          },
+          {
+            "minute": "2026-12-10T05:46:00Z",
+            "status": "success",
+            "requests": 6,
+            "errors": 0,
+            "subrequests": 30,
+            "cpuP50Ms": 26,
+            "cpuP75Ms": 43.97,
+            "cpuP99Ms": 52.44,
+            "cpuP999Ms": 52.44,
+            "wallP50Ms": 150.76,
+            "wallP99Ms": 186.64
+          },
+          {
+            "minute": "2026-12-10T05:47:00Z",
+            "status": "success",
+            "requests": 3,
+            "errors": 0,
+            "subrequests": 15,
+            "cpuP50Ms": 21.77,
+            "cpuP75Ms": 23.49,
+            "cpuP99Ms": 23.49,
+            "cpuP999Ms": 23.49,
+            "wallP50Ms": 141.96,
+            "wallP99Ms": 148.2
+          },
+          {
+            "minute": "2026-12-10T05:48:00Z",
+            "status": "success",
+            "requests": 1,
+            "errors": 0,
+            "subrequests": 5,
+            "cpuP50Ms": 26.83,
+            "cpuP75Ms": 26.83,
+            "cpuP99Ms": 26.83,
+            "cpuP999Ms": 26.83,
+            "wallP50Ms": 121.25,
+            "wallP99Ms": 121.25
+          }
+        ]
+      }
+    },
+    "cand": {
+      "label": "candidate (review/earn-cpu)",
+      "runs": 10,
+      "probeRowsTotal": 95,
+      "probeSimulationOk": 93,
+      "probeFailures": [
+        {
+          "status": 422,
+          "errorCode": "SIMULATION_FAILED"
+        },
+        {
+          "status": 422,
+          "errorCode": "SIMULATION_FAILED"
+        }
+      ],
+      "clientWallMs": {
+        "p50": 543,
+        "p95": 809,
+        "max": 1260
+      },
+      "cloudflare": {
+        "successRequests": 92,
+        "errorsAll": 0,
+        "minuteBuckets": 19,
+        "cpuP50Ms_requestWeightedMeanOfMinuteP50": 24.8,
+        "cpuP75Ms_requestWeightedMean": 35.49,
+        "cpuP99Ms_maxOfMinuteP99": 76.51,
+        "cpuP99Ms_requestWeightedMean": 43.56,
+        "cpuMinuteP50Range": [
+          13.43,
+          41.31
+        ],
+        "subrequestsPerRequest": 5,
+        "minuteRows": [
+          {
+            "minute": "2026-12-10T05:30:00Z",
+            "status": "success",
+            "requests": 7,
+            "errors": 0,
+            "subrequests": 35,
+            "cpuP50Ms": 41.31,
+            "cpuP75Ms": 57.36,
+            "cpuP99Ms": 61.37,
+            "cpuP999Ms": 61.37,
+            "wallP50Ms": 215.41,
+            "wallP99Ms": 256.33
+          },
+          {
+            "minute": "2026-12-10T05:31:00Z",
+            "status": "success",
+            "requests": 3,
+            "errors": 0,
+            "subrequests": 15,
+            "cpuP50Ms": 22.97,
+            "cpuP75Ms": 70.78,
+            "cpuP99Ms": 70.78,
+            "cpuP999Ms": 70.78,
+            "wallP50Ms": 162.83,
+            "wallP99Ms": 284.16
+          },
+          {
+            "minute": "2026-12-10T05:32:00Z",
+            "status": "success",
+            "requests": 6,
+            "errors": 0,
+            "subrequests": 30,
+            "cpuP50Ms": 39.95,
+            "cpuP75Ms": 64.79,
+            "cpuP99Ms": 76.51,
+            "cpuP999Ms": 76.51,
+            "wallP50Ms": 188.23,
+            "wallP99Ms": 250.49
+          },
+          {
+            "minute": "2026-12-10T05:33:00Z",
+            "status": "success",
+            "requests": 4,
+            "errors": 0,
+            "subrequests": 20,
+            "cpuP50Ms": 35.17,
+            "cpuP75Ms": 42.45,
+            "cpuP99Ms": 49.02,
+            "cpuP999Ms": 49.02,
+            "wallP50Ms": 164.21,
+            "wallP99Ms": 202.26
+          },
+          {
+            "minute": "2026-12-10T05:34:00Z",
+            "status": "success",
+            "requests": 8,
+            "errors": 0,
+            "subrequests": 40,
+            "cpuP50Ms": 30.96,
+            "cpuP75Ms": 41.79,
+            "cpuP99Ms": 47.11,
+            "cpuP999Ms": 47.11,
+            "wallP50Ms": 165.31,
+            "wallP99Ms": 214.59
+          },
+          {
+            "minute": "2026-12-10T05:35:00Z",
+            "status": "success",
+            "requests": 2,
+            "errors": 0,
+            "subrequests": 10,
+            "cpuP50Ms": 21.35,
+            "cpuP75Ms": 32.22,
+            "cpuP99Ms": 32.22,
+            "cpuP999Ms": 32.22,
+            "wallP50Ms": 158.3,
+            "wallP99Ms": 164.25
+          },
+          {
+            "minute": "2026-12-10T05:36:00Z",
+            "status": "success",
+            "requests": 7,
+            "errors": 0,
+            "subrequests": 35,
+            "cpuP50Ms": 26.18,
+            "cpuP75Ms": 37.59,
+            "cpuP99Ms": 44.88,
+            "cpuP999Ms": 44.88,
+            "wallP50Ms": 162.17,
+            "wallP99Ms": 448.83
+          },
+          {
+            "minute": "2026-12-10T05:37:00Z",
+            "status": "success",
+            "requests": 1,
+            "errors": 0,
+            "subrequests": 5,
+            "cpuP50Ms": 34.63,
+            "cpuP75Ms": 34.63,
+            "cpuP99Ms": 34.63,
+            "cpuP999Ms": 34.63,
+            "wallP50Ms": 142.02,
+            "wallP99Ms": 142.02
+          },
+          {
+            "minute": "2026-12-10T05:38:00Z",
+            "status": "success",
+            "requests": 8,
+            "errors": 0,
+            "subrequests": 40,
+            "cpuP50Ms": 18.61,
+            "cpuP75Ms": 23.92,
+            "cpuP99Ms": 38.57,
+            "cpuP999Ms": 38.57,
+            "wallP50Ms": 138.65,
+            "wallP99Ms": 163.95
+          },
+          {
+            "minute": "2026-12-10T05:39:00Z",
+            "status": "success",
+            "requests": 2,
+            "errors": 0,
+            "subrequests": 10,
+            "cpuP50Ms": 23.97,
+            "cpuP75Ms": 30.3,
+            "cpuP99Ms": 30.3,
+            "cpuP999Ms": 30.3,
+            "wallP50Ms": 142.87,
+            "wallP99Ms": 172.59
+          },
+          {
+            "minute": "2026-12-10T05:40:00Z",
+            "status": "success",
+            "requests": 6,
+            "errors": 0,
+            "subrequests": 30,
+            "cpuP50Ms": 19.22,
+            "cpuP75Ms": 24.82,
+            "cpuP99Ms": 39.86,
+            "cpuP999Ms": 39.86,
+            "wallP50Ms": 154.1,
+            "wallP99Ms": 177.88
+          },
+          {
+            "minute": "2026-12-10T05:41:00Z",
+            "status": "success",
+            "requests": 3,
+            "errors": 0,
+            "subrequests": 15,
+            "cpuP50Ms": 21.62,
+            "cpuP75Ms": 41.83,
+            "cpuP99Ms": 41.83,
+            "cpuP999Ms": 41.83,
+            "wallP50Ms": 151.19,
+            "wallP99Ms": 171.52
+          },
+          {
+            "minute": "2026-12-10T05:42:00Z",
+            "status": "success",
+            "requests": 6,
+            "errors": 0,
+            "subrequests": 30,
+            "cpuP50Ms": 16.02,
+            "cpuP75Ms": 23.12,
+            "cpuP99Ms": 34.54,
+            "cpuP999Ms": 34.54,
+            "wallP50Ms": 134.91,
+            "wallP99Ms": 156.27
+          },
+          {
+            "minute": "2026-12-10T05:43:00Z",
+            "status": "success",
+            "requests": 4,
+            "errors": 0,
+            "subrequests": 20,
+            "cpuP50Ms": 25.24,
+            "cpuP75Ms": 27.93,
+            "cpuP99Ms": 30.41,
+            "cpuP999Ms": 30.41,
+            "wallP50Ms": 139.96,
+            "wallP99Ms": 149.84
+          },
+          {
+            "minute": "2026-12-10T05:44:00Z",
+            "status": "success",
+            "requests": 5,
+            "errors": 0,
+            "subrequests": 25,
+            "cpuP50Ms": 21.5,
+            "cpuP75Ms": 21.83,
+            "cpuP99Ms": 52.87,
+            "cpuP999Ms": 52.87,
+            "wallP50Ms": 142.17,
+            "wallP99Ms": 182.48
+          },
+          {
+            "minute": "2026-12-10T05:45:00Z",
+            "status": "success",
+            "requests": 5,
+            "errors": 0,
+            "subrequests": 25,
+            "cpuP50Ms": 13.43,
+            "cpuP75Ms": 33.23,
+            "cpuP99Ms": 34.91,
+            "cpuP999Ms": 34.91,
+            "wallP50Ms": 126.48,
+            "wallP99Ms": 215.35
+          },
+          {
+            "minute": "2026-12-10T05:46:00Z",
+            "status": "success",
+            "requests": 2,
+            "errors": 0,
+            "subrequests": 10,
+            "cpuP50Ms": 28.03,
+            "cpuP75Ms": 34.92,
+            "cpuP99Ms": 34.92,
+            "cpuP999Ms": 34.92,
+            "wallP50Ms": 144.76,
+            "wallP99Ms": 175.1
+          },
+          {
+            "minute": "2026-12-10T05:47:00Z",
+            "status": "success",
+            "requests": 6,
+            "errors": 0,
+            "subrequests": 30,
+            "cpuP50Ms": 16.93,
+            "cpuP75Ms": 21.57,
+            "cpuP99Ms": 28.55,
+            "cpuP999Ms": 28.55,
+            "wallP50Ms": 144.62,
+            "wallP99Ms": 171.78
+          },
+          {
+            "minute": "2026-12-10T05:48:00Z",
+            "status": "success",
+            "requests": 7,
+            "errors": 0,
+            "subrequests": 35,
+            "cpuP50Ms": 18.35,
+            "cpuP75Ms": 20.63,
+            "cpuP99Ms": 25.43,
+            "cpuP999Ms": 25.43,
+            "wallP50Ms": 133.6,
+            "wallP99Ms": 153
+          }
+        ]
+      }
+    }
+  }
+}

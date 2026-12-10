@@ -1,0 +1,98 @@
+{
+  "kind": "unsigned-intent-probe",
+  "phase": "deposit",
+  "samplesRequested": 10,
+  "rows": [
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:46:41.199Z",
+      "wallMs": 548,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f35999a1202a-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:46:46.749Z",
+      "wallMs": 524,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f37c1f97fc33-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:46:52.274Z",
+      "wallMs": 525,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f39e9f838f17-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:46:57.801Z",
+      "wallMs": 475,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f3c12fa67267-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:47:03.277Z",
+      "wallMs": 472,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f3e379c6e639-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:47:08.751Z",
+      "wallMs": 511,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f4059cd50629-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:47:14.263Z",
+      "wallMs": 451,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f427fe6ab6c6-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:47:19.715Z",
+      "wallMs": 557,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f44a8dad395b-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:47:25.273Z",
+      "wallMs": 526,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f46d0e4189bd-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:47:30.801Z",
+      "wallMs": 509,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f48f7a0cfded-IAD"
+    }
+  ],
+  "allSuccessful": true
+}

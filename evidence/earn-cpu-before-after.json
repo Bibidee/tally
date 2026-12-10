@@ -1,0 +1,219 @@
+{
+ "kind": "earn-cpu-before-after",
+ "measuredAt": "2026-12-10",
+ "plan": "Cloudflare Workers Free",
+ "signedOrBroadcast": false,
+ "what_was_not_measured": [
+  "partial and full withdrawal on the Cloudflare edge: no wallet the owner authorised with an existing Earn position was available, and none was created",
+  "cold-isolate CPU in isolation",
+  "real mainnet settlement"
+ ],
+ "baseline": {
+  "code": "main 195495b",
+  "previewWorker": "tally-cpu-base",
+  "workerVersion": "d26ad90d-9e57-490b-acab-b97635031f84"
+ },
+ "candidate": {
+  "code": "review/earn-cpu (single serialization + decode memo + bounded program-address cache)",
+  "previewWorker": "tally-cpu-cand",
+  "workerVersion": "89e8fc71-57a6-4917-b75d-047f783c9e02"
+ },
+ "method": "Two isolated free-plan preview Workers with the same config, secrets and a separate D1, no cron trigger. Probe scripts/earn-cpu-probe.mjs, 10 runs x 10 unsigned deposit preparations per cohort, interleaved, 5 s apart. CPU read from Cloudflare workersInvocationsAdaptive (per-minute quantiles).",
+ "cloudflare_edge_deposit": {
+  "wallet": "public funded USDC holder, simulation only, nothing signed",
+  "baseline": {
+   "successRequests": 91,
+   "errors": 0,
+   "cpuP50Ms_weightedMeanOfMinuteP50": 30.07,
+   "cpuP99Ms_weightedMeanOfMinuteP99": 54.84,
+   "cpuP99Ms_maxMinute": 87.66,
+   "subrequestsPerRequest": 5,
+   "clientWallMsP50": 565
+  },
+  "candidate": {
+   "successRequests": 92,
+   "errors": 0,
+   "cpuP50Ms_weightedMeanOfMinuteP50": 24.8,
+   "cpuP99Ms_weightedMeanOfMinuteP99": 43.56,
+   "cpuP99Ms_maxMinute": 76.51,
+   "subrequestsPerRequest": 5,
+   "clientWallMsP50": 543
+  },
+  "caveat": "Cloudflare gives per-minute quantiles, not per-request values; pooled figures are request-weighted means of those. Minute buckets hold 1 to 8 requests, so they are coarse. CPU fell over the first ~10 minutes on both cohorts (isolate warm-up).",
+  "probeSimulationFailures": {
+   "baseline": [
+    {
+     "status": 422,
+     "errorCode": "SIMULATION_FAILED"
+    },
+    {
+     "status": 422,
+     "errorCode": "SIMULATION_FAILED"
+    },
+    {
+     "status": 422,
+     "errorCode": "SIMULATION_FAILED"
+    }
+   ],
+   "candidate": [
+    {
+     "status": 422,
+     "errorCode": "SIMULATION_FAILED"
+    },
+    {
+     "status": 422,
+     "errorCode": "SIMULATION_FAILED"
+    }
+   ]
+  }
+ },
+ "cloudflare_edge_withdraw_position_read_only": {
+  "description": "Withdraw (full) for a fresh empty address: Worker reads the Earn position via the SDK, finds none, rejects NO_POSITION. Nothing is built, simulated, signed or sent. This isolates the position-read cost shared by partial and full withdrawal.",
+  "baseline": {
+   "requests": 39,
+   "errors": 0,
+   "cpuP50Ms_weightedMean": 30.2,
+   "cpuP99Ms_weightedMean": 49.5,
+   "subrequestsPerRequest": 8.0
+  },
+  "candidate": {
+   "requests": 39,
+   "errors": 0,
+   "cpuP50Ms_weightedMean": 27.5,
+   "cpuP99Ms_weightedMean": 42.4,
+   "subrequestsPerRequest": 8.0
+  }
+ },
+ "local_workerd_ab": {
+  "description": "Same two bundles inside local workerd, RPC answered from recorded mainnet account data by a local fake server (no network), requests interleaved. Wall time approximates CPU. NOT Cloudflare edge CPU. The withdraw rows replay a real public holder's recorded position; nothing is signed or sent.",
+  "deposit": {
+   "base": {
+    "ok": 300,
+    "p50": 13.49,
+    "p75": 14.47,
+    "p95": 17.53,
+    "p99": 18.92,
+    "mean": 13.82
+   },
+   "cand": {
+    "ok": 300,
+    "p50": 11.5,
+    "p75": 12.5,
+    "p95": 14.64,
+    "p99": 17.13,
+    "mean": 11.88
+   },
+   "p50DeltaMs": 1.99
+  },
+  "withdraw_partial": {
+   "base": {
+    "ok": 200,
+    "p50": 22.79,
+    "p75": 23.66,
+    "p95": 25.66,
+    "p99": 30.39,
+    "mean": 23.07
+   },
+   "cand": {
+    "ok": 200,
+    "p50": 20.31,
+    "p75": 21.29,
+    "p95": 23.42,
+    "p99": 28.27,
+    "mean": 20.52
+   },
+   "p50DeltaMs": 2.48
+  },
+  "withdraw_full_redeem": {
+   "base": {
+    "ok": 200,
+    "p50": 23.07,
+    "p75": 24.21,
+    "p95": 26.9,
+    "p99": 31.02,
+    "mean": 23.61
+   },
+   "cand": {
+    "ok": 200,
+    "p50": 20.77,
+    "p75": 21.83,
+    "p95": 24.05,
+    "p99": 29.41,
+    "mean": 21.25
+   },
+   "p50DeltaMs": 2.3
+  }
+ },
+ "node_component_benchmark": {
+  "description": "Serialization + decode memo only (synthetic instructions, no SDK).",
+  "node": "v22.23.5",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "runs": [
+   {
+    "previousMedianMs": 0.27849,
+    "candidateMedianMs": 0.22676,
+    "pairedMedianDeltaMs": 0.05254000000000003
+   },
+   {
+    "previousMedianMs": 0.27337,
+    "candidateMedianMs": 0.22429,
+    "pairedMedianDeltaMs": 0.05108999999999997
+   }
+  ]
+ },
+ "sdk_profile_node": {
+  "description": "Pinned @jup-ag/lend 1.0.0 instruction builders, recorded RPC replayed, warm CPU ms per call (100 iterations).",
+  "cacheOff": {
+   "deposit": {
+    "warmMedianMs": 5.89,
+    "warmP95Ms": 12.44,
+    "firstCallCpuMs": 33.99
+   },
+   "withdraw": {
+    "warmMedianMs": 4.71,
+    "warmP95Ms": 9.92,
+    "firstCallCpuMs": 5.1
+   },
+   "redeem": {
+    "warmMedianMs": 4.57,
+    "warmP95Ms": 6.94,
+    "firstCallCpuMs": 4.6
+   },
+   "position": {
+    "warmMedianMs": 5.45,
+    "warmP95Ms": 9.92,
+    "firstCallCpuMs": 7.89
+   }
+  },
+  "cacheOn": {
+   "deposit": {
+    "warmMedianMs": 2.35,
+    "warmP95Ms": 7.66,
+    "firstCallCpuMs": 31.93
+   },
+   "withdraw": {
+    "warmMedianMs": 1.73,
+    "warmP95Ms": 6.41,
+    "firstCallCpuMs": 3.26
+   },
+   "redeem": {
+    "warmMedianMs": 1.67,
+    "warmP95Ms": 4.37,
+    "firstCallCpuMs": 1.79
+   },
+   "position": {
+    "warmMedianMs": 4.52,
+    "warmP95Ms": 9.27,
+    "firstCallCpuMs": 6.62
+   }
+  },
+  "dominantCosts": [
+   "ed25519 isOnCurve inside PublicKey.findProgramAddressSync (about 31% of sampled time, ~193 of 200 ms of @noble/curves): ~15 program-address derivations per build, all fixed for the USDC market",
+   "Anchor Program/BorshCoder construction from the full IDL on every call (@anchor-lang/core, superstruct, structuredClone): the largest remaining share after the cache",
+   "position read: 8 RPC reads and several Program constructions; only slightly helped by the cache"
+  ]
+ },
+ "findings": {
+  "blockhashNotFound": "About 4 of 70 (6%) deposit preparations on the baseline, and 5 of 20 probe runs overall across both cohorts, failed with SIMULATION_FAILED / BlockhashNotFound: the blockhash is fetched at confirmed commitment and simulated on a node that may not have it yet. Existing behaviour, unchanged by the candidate and not fixed here."
+ }
+}

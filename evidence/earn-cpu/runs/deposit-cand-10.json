@@ -1,0 +1,71 @@
+{
+  "kind": "unsigned-intent-probe",
+  "phase": "deposit",
+  "samplesRequested": 10,
+  "rows": [
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:48:12.418Z",
+      "wallMs": 627,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f5944fa3c56b-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:48:18.046Z",
+      "wallMs": 527,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f5b6e94afaf2-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:48:23.574Z",
+      "wallMs": 532,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f5d98ff3e70d-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:48:29.108Z",
+      "wallMs": 479,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f5fbdbb864fb-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:48:34.588Z",
+      "wallMs": 533,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f61e68c75648-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:48:40.123Z",
+      "wallMs": 475,
+      "status": 200,
+      "simulationOk": true,
+      "errorCode": null,
+      "rayId": "a679f6409e8e7267-IAD"
+    },
+    {
+      "phase": "deposit",
+      "start": "2026-12-10T05:48:45.600Z",
+      "wallMs": 464,
+      "status": 422,
+      "simulationOk": false,
+      "errorCode": "SIMULATION_FAILED",
+      "rayId": "a679f662fe822017-IAD"
+    }
+  ],
+  "allSuccessful": false
+}

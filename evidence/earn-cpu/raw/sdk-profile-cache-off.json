@@ -1,0 +1,57 @@
+{
+  "kind": "sdk-cpu-profile",
+  "node": "v22.23.5",
+  "pdaCache": false,
+  "importMs": 334.89,
+  "phases": {
+    "deposit": {
+      "firstCallCpuMs": 33.99,
+      "warmMedianMs": 5.89,
+      "warmP95Ms": 12.44,
+      "rpcMethods": [
+        "getAccountInfo",
+        "getAccountInfo",
+        "getAccountInfo"
+      ],
+      "resultDigest": 1709
+    },
+    "withdraw": {
+      "firstCallCpuMs": 5.1,
+      "warmMedianMs": 4.71,
+      "warmP95Ms": 9.92,
+      "rpcMethods": [
+        "getAccountInfo",
+        "getAccountInfo",
+        "getAccountInfo"
+      ],
+      "resultDigest": 1800
+    },
+    "redeem": {
+      "firstCallCpuMs": 4.6,
+      "warmMedianMs": 4.57,
+      "warmP95Ms": 6.94,
+      "rpcMethods": [
+        "getAccountInfo",
+        "getAccountInfo",
+        "getAccountInfo"
+      ],
+      "resultDigest": 1799
+    },
+    "position": {
+      "firstCallCpuMs": 7.89,
+      "warmMedianMs": 5.45,
+      "warmP95Ms": 9.92,
+      "rpcMethods": [
+        "getAccountInfo",
+        "getTokenAccountBalance",
+        "getAccountInfo",
+        "getTokenAccountBalance",
+        "getAccountInfo",
+        "getAccountInfo",
+        "getTokenSupply",
+        "getAccountInfo"
+      ],
+      "resultDigest": 96
+    }
+  }
+}
