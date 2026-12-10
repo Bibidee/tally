@@ -4,10 +4,15 @@ import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import BN from 'bn.js';
 import { readFileSync } from 'node:fs';
 import { getDepositIxs, getWithdrawIxs, getRedeemIxs } from '@jup-ag/lend/earn';
+import { MainnetRpc } from '../packages/adapters/src/helius';
+import { prepareEarn } from '../packages/adapters/src/earn';
 import { installPdaCache, uninstallPdaCache, pdaCacheSize } from '../packages/adapters/src/pda-cache';
 
-const original = PublicKey.findProgramAddressSync; // captured before any install in this file
+// Importing earn.ts installs the cache at module load, so restore first: `original` must be web3.js's own function, not the wrapper.
+uninstallPdaCache();
+const original = PublicKey.findProgramAddressSync;
 afterEach(() => uninstallPdaCache());
+it('the reference function is the genuine web3.js derivation, not the cache wrapper', () => { expect(String(original)).toContain('createProgramAddressSync'); expect(String(original)).not.toContain('MAX_ENTRIES'); });
 
 // deterministic PRNG so failures are reproducible
 let s = 0x9e3779b9; const rnd = () => (s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x6d2b79f5) >>> 0) / 2 ** 32;
@@ -78,5 +83,19 @@ describe('real SDK instructions are byte-identical with and without the cache', 
     installPdaCache(); const cold = digest(await build()); const warm = digest(await build());
     expect(cold).toEqual(plain); expect(warm).toEqual(plain);
     expect(pdaCacheSize()).toBeGreaterThan(5);
+  });
+});
+
+// Whole preparation path (real SDK -> compile -> validate -> serialize -> simulate request), with the blockhash and simulation RPC faked deterministically.
+describe('prepareEarn output bytes are identical with and without the cache', () => {
+  const blockhash = new PublicKey(new Uint8Array(32).fill(5)).toBase58();
+  const fakeRpc = () => { const sent: any[] = []; const f = async (_u: unknown, init: any) => { const p = JSON.parse(init.body); sent.push(p);
+    const result = p.method === 'getLatestBlockhash' ? { value: { blockhash, lastValidBlockHeight: 99 } } : { value: { err: null, logs: [], unitsConsumed: 1 } };
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: p.id, result })); }; return { rpc: new MainnetRpc('http://x.invalid', f as any), sent }; };
+  for (const mode of ['deposit', 'partial'] as const) it(mode, async () => {
+    const run = async () => { const { rpc, sent } = fakeRpc(); const prep = await prepareEarn({ rpc, connection, owner: owner.toBase58(), action: mode === 'deposit' ? 'deposit' : 'withdraw', amountBase: 1_000_000n }).catch(e => ({ error: String(e.code ?? e.message) }));
+      return { prep, sim: sent.filter(x => x.method === 'simulateTransaction').map(x => x.params) }; };
+    uninstallPdaCache(); const before = await run(); installPdaCache(); const after1 = await run(); const after2 = await run();
+    expect(after1).toEqual(before); expect(after2).toEqual(before);
   });
 });
