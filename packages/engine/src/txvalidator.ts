@@ -87,7 +87,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
   const payerUsdcAta = ata(s.payer, usdc); const payerInAta = ata(s.payer, s.inputMint); const payerWsolAta = ata(s.payer, wsol);
   const recipientAta = ata(s.recipient, usdc);
   const allowedAta = new Set([`${s.payer}:${usdc}`, `${s.payer}:${s.inputMint}`, `${s.payer}:${wsol}`, `${s.recipient}:${usdc}`]);
-  const programs = new Set<string>(); const cb: { limit?: number; price?: bigint } = {};
+  const programs = new Set<string>(); const cb: { limit?: number; price?: bigint } = {}; let lighthouse = 0;
   let transferIdx = -1, swapIdx: number | null = null, ataCreations = 0, swaps = 0, wrapLamports = 0n;
   const lastIdx = m.ixs.length - 1;
 
@@ -139,6 +139,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
       }
       case LIGHTHOUSE_PROGRAM:
         if (!opts.allowWalletInjected) reject('PROGRAM_NOT_ALLOWED', 'wallet-injected instruction not permitted before signing');
+        checkLighthouse(ix); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions');
         break;
       default: reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
     }
@@ -196,7 +197,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
   if (m.requiredSigners.length !== 1 || m.requiredSigners[0] !== s.owner) reject('SIGNERS', 'only the owner may sign');
   const cap = s.maxPriorityFeeLamports ?? 2_000_000n; const cb: { limit?: number; price?: bigint } = {};
   const allowedAta = new Set([`${s.owner}:${s.asset}`, `${s.owner}:${s.fToken}`]);
-  let lend = 0;
+  let lend = 0, lighthouse = 0;
   for (const ix of m.ixs) {
     if (ix.programId === P.computeBudget) checkComputeBudget(ix, cap, cb);
     else if (ix.programId === P.associatedToken) {
@@ -209,7 +210,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
     } else if (ix.programId === P.token) {
       // SDK may wrap with sync/close only for wSOL; USDC earn has none.
       reject('TOKEN_IX', 'direct token instructions are not expected for USDC Earn');
-    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { /* tolerated */ }
+    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { checkLighthouse(ix); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions'); }
     else reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
   }
   if (lend < 1) reject('NO_LEND_IX', 'no lending instruction found');
@@ -223,6 +224,16 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 export const messageBytes = (tx: VersionedTransaction): Uint8Array => tx.message.serialize();
+
+/**
+ * Wallet-injected Lighthouse instructions are guard assertions. They are tolerated only in that shape: read-only accounts, no signer
+ * (a signer/writable Lighthouse instruction could create or write memory accounts and spend the payer's SOL), bounded count and size.
+ */
+export const MAX_LIGHTHOUSE_IX = 8;
+export function checkLighthouse(ix: DecodedMessage['ixs'][number]) {
+  if (ix.keys.some(k => k.isSigner || k.isWritable)) reject('LIGHTHOUSE_SHAPE', 'a wallet-injected guard instruction may not use signer or writable accounts');
+  if (ix.data.length > 1_024) reject('LIGHTHOUSE_SHAPE', 'wallet-injected guard instruction is unreasonably large');
+}
 
 /** Core digest excluding wallet-injected Lighthouse assertions and compute-budget price tweaks. */
 export async function coreDigest(m: DecodedMessage): Promise<string> {
@@ -244,6 +255,8 @@ export async function checkSignedMatchesReview(opts: {
   const rb = reviewed.serialize(); const sb = signed.message.serialize();
   const rd = await sha256Hex(rb); const sd = await sha256Hex(sb);
   if (rd === sd) return { exact: true, digest: sd };
+  // The attempt's expiry/release logic is bound to the reviewed blockhash. A different blockhash is a different transaction lifetime: require a fresh review.
+  if (reviewed.recentBlockhash !== signed.message.recentBlockhash) reject('BLOCKHASH_CHANGED', 'the wallet changed the blockhash; request a new quote and approve again');
   const a = decode(reviewed, opts.tables); const b = decode(signed.message, opts.tables);
   if ((await coreDigest(a)) !== (await coreDigest(b))) reject('MESSAGE_SUBSTITUTED', 'signed message differs from the reviewed message');
   opts.validate(b);

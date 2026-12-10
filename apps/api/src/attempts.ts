@@ -100,9 +100,16 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
   const validate = att.kind === 'payment'
     ? (m: ReturnType<typeof decode>) => { validatePaymentMessage(m, rehydratePay(spec), { allowWalletInjected: true }); }
     : (m: ReturnType<typeof decode>) => { validateEarnMessage(m, rehydrateEarn(spec), { allowWalletInjected: true }); };
-  let digest: string;
-  try { digest = (await checkSignedMatchesReview({ reviewedMessageB64: att.message_b64, signedTxB64: a.signedTransaction, tables, validate })).digest; }
+  let digest: string; let exact = true;
+  try { ({ digest, exact } = (await checkSignedMatchesReview({ reviewedMessageB64: att.message_b64, signedTxB64: a.signedTransaction, tables, validate }))); }
   catch (e) { if (e instanceof TxRejected) { await audit(env, att.payer, 'submit.rejected', att.id, { code: e.code }); throw new HttpError(422, e.code, friendly(e)); } throw e; }
+  // The wallet changed the message (guard assertions / priority settings only; everything else was rejected above). What will actually be
+  // broadcast is therefore NOT what was simulated at review time: simulate the exact signed bytes again and refuse on any failure.
+  if (!exact) {
+    const re = await rpc.simulateSerializedRetrying(a.signedTransaction, [att.payer]).catch(() => null);
+    if (!re || re.value.err) { await audit(env, att.payer, 'submit.resim_failed', att.id, { err: re ? JSON.stringify(re.value.err).slice(0, 120) : 'rpc' }); throw new HttpError(422, 'RESIMULATION_FAILED', 'Your wallet modified the transaction and the modified version does not simulate successfully. Nothing was sent; request a new quote and approve again.'); }
+    await audit(env, att.payer, 'submit.resimulated', att.id, { units: re.value.unitsConsumed ?? null });
+  }
   // payer must have signed these exact bytes (Ed25519), as the only required signer
   const sigBytes = tx.signatures[0]; const payerKey = tx.message.staticAccountKeys[0]!.toBase58();
   if (payerKey !== att.payer || !sigBytes || sigBytes.every(b => b === 0) || !(await verifyEd25519(payerKey, tx.message.serialize(), sigBytes))) throw new HttpError(422, 'BAD_SIGNATURE', 'The payer signature is missing or does not match the signed message.');

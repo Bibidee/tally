@@ -4,6 +4,7 @@ import { Keypair, PublicKey, TransactionMessage, VersionedTransaction } from '@s
 import { createTransferCheckedInstruction, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import bs58 from 'bs58';
 import { MAINNET } from '@tally/contracts';
+import { LIGHTHOUSE_PROGRAM } from '@tally/engine';
 import { createHarness } from '../apps/api/dev/harness';
 import { reconcileAttempt } from '../apps/api/src/attempts';
 import { reconcileOpenWork, scanInvoiceReference, recoverOrphanReservations } from '../apps/api/src/reconcile';
@@ -16,7 +17,7 @@ import { reconcileOpenWork, scanInvoiceReference, recoverOrphanReservations } fr
 type H = Awaited<ReturnType<typeof createHarness>>;
 const USDC = new PublicKey(MAINNET.usdc.mint); const BH = '11111111111111111111111111111111'; const REQ = 1_000_000n; const LV = 1_000;
 const ata = (o: PublicKey) => getAssociatedTokenAddressSync(USDC, o, true);
-const node = { height: 100, sent: [] as string[], mode: 'ok' as 'ok' | 'reject' | 'hang', statuses: new Map<string, any>(), txs: new Map<string, any>(), refSigs: [] as any[] };
+const node = { sim: 'ok' as 'ok' | 'fail', simCalls: 0, height: 100, sent: [] as string[], mode: 'ok' as 'ok' | 'reject' | 'hang', statuses: new Map<string, any>(), txs: new Map<string, any>(), refSigs: [] as any[] };
 let server: Server; let h: H; let n = 0;
 
 beforeAll(async () => {
@@ -24,6 +25,7 @@ beforeAll(async () => {
     const chunks: Buffer[] = []; for await (const c of rq) chunks.push(c as Buffer); const j = JSON.parse(Buffer.concat(chunks).toString());
     const reply = (result: unknown, error?: unknown) => { rs.setHeader('content-type', 'application/json'); rs.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, ...(error ? { error } : { result }) })); };
     switch (j.method) {
+      case 'simulateTransaction': node.simCalls++; return reply({ context: { slot: 1 }, value: { err: node.sim === 'fail' ? { InstructionError: [1, { Custom: 6001 }] } : null, logs: [], unitsConsumed: 1234 } });
       case 'getBlockHeight': return reply(node.height);
       case 'getMultipleAccounts': return reply({ value: (j.params[0] as string[]).map(() => null) });
       case 'sendTransaction':
@@ -40,7 +42,7 @@ beforeAll(async () => {
   await h.DB.exec("INSERT INTO users (id, kind, created_at, last_seen_at) VALUES ('u1','wallet','2026','2026')");
 });
 afterAll(() => new Promise<void>(r => server.close(() => r())));
-beforeEach(() => { node.height = 100; node.sent.length = 0; node.mode = 'ok'; node.statuses.clear(); node.txs.clear(); node.refSigs = []; });
+beforeEach(() => { node.height = 100; node.sent.length = 0; node.mode = 'ok'; node.sim = 'ok'; node.simCalls = 0; node.statuses.clear(); node.txs.clear(); node.refSigs = []; });
 
 async function mkInvoice() {
   const recipient = Keypair.generate(); const id = `inv-${++n}-${Math.random().toString(36).slice(2, 8)}`; const reference = Keypair.generate().publicKey.toBase58();
@@ -61,7 +63,7 @@ async function prepare(inv: { id: string; recipient: Keypair; reference: string 
   const sig = bs58.encode(tx.signatures[0]!);
   return { attemptId, signed: Buffer.from(tx.serialize()).toString('base64'), sig, payer };
 }
-const submit = (a: { attemptId: string; signed: string }) => h.call('/v1/transactions/submit', { method: 'POST', json: { intentId: a.attemptId, signedTransaction: a.signed } });
+const submit = (a: { attemptId: string; signed: string }) => h.call('/v1/transactions/submit', { method: 'POST', headers: { 'cf-connecting-ip': `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` }, json: { intentId: a.attemptId, signedTransaction: a.signed } });
 const invRow = (id: string) => h.DB.prepare('SELECT state, reserved_attempt_id AS r, settled_signature AS s FROM invoices WHERE id=?').bind(id).first<{ state: string; r: string | null; s: string | null }>();
 const attRow = (id: string) => h.DB.prepare('SELECT state, signature, exception_reason AS why FROM payment_attempts WHERE id=?').bind(id).first<{ state: string; signature: string | null; why: string | null }>();
 const landed = (i: { recipient: Keypair }, payer: PublicKey, amount = REQ, sig = 'x') => ({ slot: 5, blockTime: 1, transaction: { message: { accountKeys: [payer.toBase58()] } },
@@ -150,5 +152,41 @@ describe('concurrent reconciliation converges on one settlement', () => {
     expect((await invRow(i.id))!.s).toBe(first);
     const ex = await h.DB.prepare('SELECT signature, reason FROM invoice_exceptions WHERE invoice_id=?').bind(i.id).all<{ signature: string; reason: string }>();
     expect(ex.results).toEqual([{ signature: second, reason: 'additional_payment_separate_transfer' }]);
+  });
+});
+
+describe('wallet-modified transactions', () => {
+  async function modified(i: { id: string; recipient: Keypair; reference: string }, extra: (payer: Keypair) => any[], blockhash = BH) {
+    const a = await prepare(i); const payer = a.payer; const orig = VersionedTransaction.deserialize(Buffer.from(a.signed, 'base64'));
+    const base = TransactionMessage.decompile(orig.message); const ixs = [...extra(payer), ...base.instructions];
+    const msg = new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(); const tx = new VersionedTransaction(msg); tx.sign([payer]);
+    return { ...a, signed: Buffer.from(tx.serialize()).toString('base64') };
+  }
+  const guard = (signer = false, writable = false) => (payer: Keypair) => [{ programId: new PublicKey(LIGHTHOUSE_PROGRAM), keys: [{ pubkey: signer || writable ? payer.publicKey : Keypair.generate().publicKey, isSigner: signer, isWritable: writable }], data: Buffer.from([1, 2, 3]) }];
+  it('read-only guard assertions are tolerated, the modified bytes are RE-SIMULATED before reservation and broadcast', async () => {
+    const i = await mkInvoice(); const a = await modified(i, guard());
+    const r = await submit(a); expect(r.status).toBe(200); expect(node.simCalls).toBe(1); expect(node.sent).toHaveLength(1);
+  });
+  it('an exact (unmodified) signed transaction is not re-simulated', async () => {
+    const i = await mkInvoice(); const a = await prepare(i); expect((await submit(a)).status).toBe(200); expect(node.simCalls).toBe(0);
+  });
+  it('a modified transaction whose re-simulation fails is refused: nothing reserved, nothing sent', async () => {
+    const i = await mkInvoice(); const a = await modified(i, guard()); node.sim = 'fail';
+    const r = await submit(a); expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('RESIMULATION_FAILED');
+    expect(node.sent).toHaveLength(0); expect(await invRow(i.id)).toMatchObject({ state: 'quoted', r: null });
+  });
+  it('a guard instruction with a signer or writable account is refused (it could spend the payer\'s SOL)', async () => {
+    for (const [s, w] of [[true, false], [false, true]] as const) {
+      const i = await mkInvoice(); const a = await modified(i, guard(s, w)); const r = await submit(a);
+      expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('LIGHTHOUSE_SHAPE'); expect(node.sent).toHaveLength(0);
+    }
+  });
+  it('a different blockhash is refused (the reservation lifetime is bound to the reviewed blockhash)', async () => {
+    const i = await mkInvoice(); const a = await modified(i, guard(), Keypair.generate().publicKey.toBase58());
+    const r = await submit(a); expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('BLOCKHASH_CHANGED'); expect(node.sent).toHaveLength(0);
+  });
+  it('an extra transfer injected by the wallet is refused', async () => {
+    const i = await mkInvoice(); const a = await modified(i, p => [createTransferCheckedInstruction(ata(p.publicKey), USDC, ata(Keypair.generate().publicKey), p.publicKey, 1n, 6)]);
+    const r = await submit(a); expect(r.status).toBe(422); expect(node.sent).toHaveLength(0);
   });
 });
