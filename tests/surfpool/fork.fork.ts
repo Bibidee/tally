@@ -98,7 +98,8 @@ describe('Surfpool mainnet-fork: real API, local keypairs, forked mainnet state'
     const sr = await h.call('/v1/transactions/submit', { method: 'POST', json: { intentId: q.intentId, signedTransaction: signB64(payer, q.unsignedTransaction) } }); const s: any = await sr.json();
     const state = sr.status >= 400 ? 'rejected' : (await settle(s.id)).state; expect(['rejected', 'failed']).toContain(state);
     expect(await bal(merchant.publicKey.toBase58(), USDC)).toBe(0n); expect(await bal(payer.publicKey.toBase58(), USDC)).toBe(1_000_000n);
-    const inv: any = await (await h.call(`/v1/invoices/${id}`, { headers: auth })).json(); expect(['pending', 'quoted']).toContain(inv.state);
+    const inv: any = await (await h.call(`/v1/invoices/${id}`, { headers: auth })).json(); // a network refusal HOLDS the invoice until the blockhash expires (the signed bytes could still land elsewhere); it is released by reconciliation, never immediately
+    expect(state === 'rejected' ? ['submitted'] : ['pending', 'quoted', 'submitted']).toContain(inv.state);
     log({ name: 'rollback', outcome: state, merchantCredited: '0', payerUsdcUnchanged: '1000000', invoiceState: inv.state });
   });
 

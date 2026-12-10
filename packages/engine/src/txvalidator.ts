@@ -255,10 +255,10 @@ export async function checkSignedMatchesReview(opts: {
   const rb = reviewed.serialize(); const sb = signed.message.serialize();
   const rd = await sha256Hex(rb); const sd = await sha256Hex(sb);
   if (rd === sd) return { exact: true, digest: sd };
-  // The attempt's expiry/release logic is bound to the reviewed blockhash. A different blockhash is a different transaction lifetime: require a fresh review.
-  if (reviewed.recentBlockhash !== signed.message.recentBlockhash) reject('BLOCKHASH_CHANGED', 'the wallet changed the blockhash; request a new quote and approve again');
   const a = decode(reviewed, opts.tables); const b = decode(signed.message, opts.tables);
   if ((await coreDigest(a)) !== (await coreDigest(b))) reject('MESSAGE_SUBSTITUTED', 'signed message differs from the reviewed message');
+  // The attempt's expiry/release logic is bound to the reviewed blockhash. A different blockhash is a different transaction lifetime: require a fresh review.
+  if (reviewed.recentBlockhash !== signed.message.recentBlockhash) reject('BLOCKHASH_CHANGED', 'the wallet changed the blockhash; request a new quote and approve again');
   opts.validate(b);
   return { exact: false, digest: sd };
 }
