@@ -276,6 +276,6 @@ export async function recoveryStatus(env: Env, invoiceId: string) {
     blockhashValidUntilHeight: row.lv, safeToReleaseAfterHeight: releaseAfter, currentHeight: height, blocksRemaining: remaining, estimatedSecondsRemaining: remaining === null ? null : Math.ceil(remaining * SECONDS_PER_BLOCK),
     why: refused ? 'The network refused this payment, but the signed copy could still be sent until its blockhash expires. To make sure you are never charged twice, the request stays locked until that is no longer possible.'
       : 'This payment was submitted and has not been confirmed or ruled out yet. Paying again could charge you twice.',
-    nextStep: refused ? `Nothing has been charged. ${eta} The request unlocks automatically after the final check, which runs whenever this page is refreshed and every 5 minutes in the background.` : `Keep this page open or refresh it. ${eta}`,
+    nextStep: refused ? `The network refused it, so it has most likely not been charged, but that cannot be confirmed until the final check finishes. ${eta} The request unlocks automatically after the final check, which runs whenever this page is refreshed and every 5 minutes in the background.` : `Keep this page open or refresh it. ${eta}`,
     checks: 'Each check asks the network whether this exact signature landed; the request is released only if it did not and its blockhash can no longer be used.' };
 }

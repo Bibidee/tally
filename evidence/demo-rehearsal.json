@@ -1,6 +1,6 @@
 {
   "kind": "demo-rehearsal",
-  "at": "2026-12-10T10:20:15.183Z",
+  "at": "2026-12-10T14:12:43.852Z",
   "note": "Read-only against production. Levels: A offline, B mainnet read/simulation, C fork, D mainnet settlement.",
   "claims": [
     {
@@ -18,9 +18,9 @@
       "claim": "Reference value (CoinGecko) is shown next to accessible value (live Jupiter quotes) with provenance",
       "ok": true,
       "proof": {
-        "referenceTotalMicroUsd": "1432770322849020",
-        "accessibleMicroUsd": "1404912671982949",
-        "naiveSpotMicroUsd": "1432770322849020",
+        "referenceTotalMicroUsd": "1338911507360794",
+        "accessibleMicroUsd": "1311576764753543",
+        "naiveSpotMicroUsd": "1338911507360794",
         "completeness": "partial",
         "provenance": [
           "helius",
@@ -58,9 +58,9 @@
           "symbol"
         ],
         "price": {
-          "usd": "1086383720328507600e-18",
-          "updatedAt": "2026-12-10T10:19:50.000Z",
-          "change24hPct": -0.024387210881808296
+          "usd": "1082127276708446200e-18",
+          "updatedAt": "2026-12-10T14:12:39.000Z",
+          "change24hPct": -0.5097826827735895
         }
       }
     },
@@ -68,7 +68,10 @@
       "level": "B",
       "claim": "Earn market rate, liquidity and on-chain cross-check are read live",
       "ok": true,
-      "proof": {}
+      "proof": {
+        "onChainVerified": true,
+        "totalRateBps": 326
+      }
     },
     {
       "level": "C",
@@ -99,8 +102,9 @@
     {
       "level": "D",
       "claim": "A confirmed MAINNET settlement",
-      "ok": false,
-      "proof": "none exists. The demo must not claim one. First real payment is gated on the owner checklist (docs/OWNER_ACTIONS.md)."
+      "ok": null,
+      "present": false,
+      "proof": "none exists, by design: the demo must NOT claim one. The demo must not claim one. First real payment is gated on the owner checklist (docs/OWNER_ACTIONS.md)."
     }
   ]
 }

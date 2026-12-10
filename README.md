@@ -1,55 +1,154 @@
-# TALLY, personal finance for on-chain money
+<p align="center">
+  <img src="docs/img/landing-desktop.webp" alt="TALLY landing page" width="900">
+</p>
 
-TALLY shows what your Solana assets are *really* worth in your own currency, lets you plan bills against money you can actually
-spend, get paid in USDC, pay exactly, and earn on idle USDC, with every transaction signed by you on Solana mainnet.
+<h1 align="center">TALLY</h1>
+<p align="center"><b>What your on-chain money is really worth.</b><br>
+Personal finance for Solana: see what you can actually spend, plan around it, get paid, pay exactly, and earn, all signed by you.</p>
 
-* **CoinGecko is the financial-intelligence layer.** Mint-keyed prices, FX (NGN and 10+ currencies), pool liquidity, 24h volume,
-  top-holder concentration and 7-day range turn raw balances into a *reference value*, a quote-verified *accessible value*, and
-  plain-language risk flags. Every figure carries provenance (live / cached / stale / unavailable). With CoinGecko disabled the product
-  visibly degrades (non-USDC holdings become "unpriced", fiat/NGN totals and risk flags disappear, Plan coverage becomes "unknown");
-  see `tests/live/api.live.ts`.
-* **Solana is the execution layer.** Atomic Jupiter swap + exact USDC transfer in one transaction (ExactIn solved so the *enforced*
-  minimum output covers the exact requirement, ExactOut is never assumed, and Jupiter support has confirmed it is not recommended), Jupiter Lend (Earn) deposit/withdraw, reconciliation against
-  chain state (a signature alone is never a receipt).
+<p align="center">
+  <a href="https://the-tally-app.vercel.app"><b>Live app</b></a> ·
+  <a href="https://the-tally-app.vercel.app/demo?v=money"><b>Demo (sample data)</b></a> ·
+  <a href="https://tally-api.tally-fin-9677b8c0.workers.dev/v1/health">API health</a> ·
+  <a href="docs/DEMO.md">Demo script</a>
+</p>
 
-Stack: Next.js (Vercel) · Cloudflare Workers + D1 · Jupiter Swap V2 + Earn · Helius RPC · Privy (email embedded wallets + external Solana wallets).
+---
 
-## Layout
-```
-apps/web          Next.js frontend (App Router, no secrets; only NEXT_PUBLIC_PRIVY_APP_ID / NEXT_PUBLIC_API_URL)
-apps/api          Cloudflare Worker (Hono) + D1; dev/ holds a Node harness with a node:sqlite D1 shim
-packages/contracts  shared constants + zod schemas      packages/engine   pure money/valuation/planner/validator/reconcile logic
-packages/adapters   CoinGecko, Helius, Jupiter, Earn, Privy      migrations/  D1 schema      evidence/  machine-written test evidence
-```
+## The problem
 
-## Run locally
-```bash
-npm install                     # .npmrc sets legacy-peer-deps (the Jupiter Lend SDK has conflicting peer ranges)
-cp .env.example apps/api/.dev.vars   # fill in provider keys (git-ignored)
-npm run dev:api                 # Worker via wrangler (needs outbound internet for providers)
-npm run dev:web                 # http://localhost:3000
-```
-In restricted sandboxes where `workerd` cannot reach the internet, run the same Hono app in Node:
-`NODE_USE_ENV_PROXY=1 npx tsx apps/api/dev/node-server.ts`.
+A wallet shows a number: your balances multiplied by market prices. That number is not what you can spend. Selling a thinly traded token moves its price, a token with no live route cannot be sold at all, and a bill due in naira or euros is paid from the dollars you can really raise, not the ones on the screen. People find the gap at the worst moment: at checkout, or when a payment fails.
 
-## Tests
-| Command | What it proves | Count |
+## What TALLY does differently
+
+A conventional wallet answers "what is the market price of what I hold?". TALLY answers **"what can I actually spend, and when?"**
+
+| Conventional wallet | TALLY |
+|---|---|
+| One headline balance at market price | Two numbers: market reference value, and estimated accessible value as USDC after live routes and slippage protection |
+| Hides the difference | Shows the **gap** and explains it per asset (thin liquidity, no route, concentration, volatility) |
+| Swap, then hope | Checks a specific amount before you pay: which assets can cover it, at what worst-case cost |
+| You must hold the exact token | You pay in any covered asset; the recipient receives **exactly** the requested USDC |
+| Bills live in a notes app | Recurring bills, a 30-day timeline and earmarks that show which bills are covered |
+| Yield is a separate app | Earn (Jupiter Lend) shown separately from spendable money, with exact reconciliation after each action |
+
+Unknown is never shown as zero. If a price or route is missing or stale, the figure is hidden and labelled rather than guessed.
+
+## Screens
+
+Screens below are captured from the production deployment. The `/demo` views use **sample data** and are labelled that way in the app; they are not a real wallet.
+
+<p align="center">
+  <img src="docs/img/money-desktop.webp" alt="My Money, desktop" width="62%">
+  <img src="docs/img/money-mobile.webp" alt="My Money, mobile" width="22%">
+</p>
+
+| | Desktop | Mobile |
 |---|---|---|
-| `npm test` | Offline: money math, valuation, planner (earmarks), adversarial transaction validator, post-state assertions, reconciliation, invoice reservation races, submit path, Privy, fraud rules, API, adapters | 176 |
-| `npm run test:live` | Live read-only: real CoinGecko/Helius/Jupiter; mainnet **simulation** of a payment (nothing broadcast) | 10 |
-| `npm run test:fork` | **Surfpool mainnet fork** execution with local keypairs through the real API (see evidence below) | 7 |
-| `npm run validate:providers` | Live provider/key validation → `evidence/provider-validation.json` |, |
-| `npm run test:e2e` | Playwright responsive/a11y smoke at 320/390/768/1024/1440 against a running web+API |, |
+| Pay (can I afford it?) | <img src="docs/img/pay-desktop.webp" width="360"> | <img src="docs/img/pay-mobile.webp" width="120"> |
+| Review before signing | <img src="docs/img/review-desktop.webp" width="360"> | <img src="docs/img/review-mobile.webp" width="120"> |
+| Get Paid | <img src="docs/img/getpaid-desktop.webp" width="360"> | <img src="docs/img/getpaid-mobile.webp" width="120"> |
+| Earn | <img src="docs/img/earn-desktop.webp" width="360"> | <img src="docs/img/earn-mobile.webp" width="120"> |
+| Activity | <img src="docs/img/activity-desktop.webp" width="360"> | <img src="docs/img/activity-mobile.webp" width="120"> |
 
-## What is and is not proven (read this)
-See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) and [`docs/EVIDENCE.md`](docs/EVIDENCE.md) (offline vs mainnet simulation vs fork execution vs mainnet settlement). In short: swap-plus-settlement, Earn and rollback were executed on a **Surfpool fork of
-mainnet state**, not on mainnet. No real-funds mainnet transaction has been made by this build. Browser Privy login/signing and the
-production deployments are listed with their exact status in [`PROGRESS.md`](PROGRESS.md).
+Plan (bills, earmarks, 30-day timeline) requires sign-in and has no public sample view, so no screenshot is included rather than a staged one.
 
-## Status
-`main` holds the complete application. CI green (176 offline tests); 10 live and 7 fork tests pass. Web: https://the-tally-app.vercel.app. API: https://tally-api.tally-fin-9677b8c0.workers.dev. No real mainnet settlement yet; outstanding items are in [`PROGRESS.md`](PROGRESS.md).
+## Walkthrough
+
+- **My Money.** Market reference value next to estimated accessible USDC, with the gap and the reason for each asset. Any public Solana address can be explored read-only at `/explore/<address>`.
+- **Pay.** Enter an amount; TALLY returns which assets can cover it from live Jupiter quotes, then builds one atomic transaction (swap, if needed, plus exact USDC transfer). You review the validated effects, then sign in your wallet.
+- **Plan.** Recurring bills, a 30-day timeline, and earmarks that reserve assets for bills so coverage is computed against what is really free.
+- **Get Paid.** Create a payment request with a reference amount in your currency. It is settled and detected on-chain, can be paid once, and a second payment is refused or flagged.
+- **Earn.** Deposit or withdraw USDC on Jupiter Lend. Rates and liquidity are read live and cross-checked on-chain; the position is shown apart from spendable money.
+- **Activity.** Every action with its evidence level. "Prepared" means nothing was sent; only transactions verified on-chain become receipts, and finality never regresses.
+
+## CoinGecko: the intelligence layer
+
+Without CoinGecko, TALLY would be a swap button. CoinGecko supplies the judgement about whether a number can be trusted.
+
+| CoinGecko signal | What TALLY does with it |
+|---|---|
+| Mint-keyed token prices | Market reference value of every holding |
+| USDC price ratio to local currency | NGN, EUR, GBP and other display currencies, bill and invoice reference amounts |
+| On-chain pool liquidity, 24h volume, pool count | Flags thin or low-volume assets and sizes the quote gap |
+| Token info: top-10 holder share, GT score | Concentration risk flag |
+| 7-day on-chain OHLCV | Volatility flag and "why did it change" attribution |
+
+The headline feature, **reference value minus quote-verified accessible value**, only exists because CoinGecko gives an independent view to compare against Jupiter's executable quotes. Each number carries provenance and confidence; stale or missing data hides the figure. Calls use a TTL cache, in-flight de-duplication, 429 back-off and a bounded fan-out per load. Details: [docs/COINGECKO.md](docs/COINGECKO.md).
+
+## Solana: where it matters
+
+- **Atomic settlement.** Swap and transfer are one transaction. The recipient's USDC delta equals the request exactly or nothing happens. TALLY uses an exact-in solver with an enforced minimum output (ExactOut is never used, matching Jupiter's guidance).
+- **Self-custody.** TALLY never holds keys or funds and never signs. Privy provides sign-in and an embedded or linked wallet; the user signs every transaction.
+- **Verification, not trust.** Before signing, the exact transaction is checked against the reviewed effects (programs, accounts, amounts, blockhash, any wallet-added instruction). Before sending it is simulated again.
+- **Lending.** Earn uses Jupiter Lend with on-chain verification of rates and exact balance deltas.
+- **Recovery that cannot double charge.** If the network refuses a submission, the request stays locked until the blockhash can no longer land and the signature is absent; only then is it released. While locked, the page says the payment has most likely not been charged but that this cannot be confirmed until the final check finishes.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U[User and wallet] --> W[Next.js app on Vercel]
+  W -->|"/v1 API"| A[Cloudflare Worker, Hono]
+  A --> D[(D1: requests, attempts, receipts, bills)]
+  A --> CG[CoinGecko: prices, liquidity, risk, FX]
+  A --> J[Jupiter: quotes, swap build, Lend]
+  A --> H[Helius RPC: balances, simulation, status]
+  W --> P[Privy: sign-in, wallet]
+  A --> V{{Validator and reconciler}}
+  V -->|"checks signed bytes"| H
+  C[Cron every 5 min] --> A
+```
+
+`packages/engine` holds pure logic (money math, valuation, planner, validator, reconciliation); `packages/adapters` wraps providers; `apps/api` is the Worker; `apps/web` is the app; `packages/contracts` defines shared types. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Evidence and testing
+
+| Suite | Result | What it proves |
+|---|---|---|
+| Offline (`npm test`) | 263 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
+| Live (`npm run test:live`) | 10 passing | Real providers, payment **simulated** against mainnet, nothing broadcast; level B |
+| Surfpool fork (`npm run test:fork`) | 7 passing, Surfpool 1.9.0 | Settlement on a **local fork of mainnet state**; not mainnet; level C |
+| Earn CPU probe | 7 passing | Measurement harness |
+| Production journey | 13/13 | Throwaway keypair, no funds, nothing broadcast |
+| Production responsive e2e | 50/50 | Signed-out and demo views, mobile and desktop |
+
+**There is no confirmed mainnet settlement (level D).** Fork execution and mainnet simulation are never presented as settlement. See [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/TESTING.md](docs/TESTING.md) and `evidence/`.
+
+## Run it locally
+
+Requirements: Node 22 or newer.
+
+```bash
+git clone https://github.com/Bibidee/tally && cd tally
+npm install                       # .npmrc sets legacy-peer-deps
+cp .env.example apps/api/.dev.vars   # fill in your own keys; never commit
+npm run dev:api                   # Worker on localhost
+npm run dev:web                   # Next.js app
+npm test                          # offline suite, no keys needed
+npm run typecheck
+```
+
+Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, `JUPITER_API_KEY`, `HELIUS_API_KEY`, `PRIVY_APP_SECRET`, `PRIVY_APP_ID`. The web app receives only `NEXT_PUBLIC_PRIVY_APP_ID` and `NEXT_PUBLIC_API_URL`. Run the offline tests in a clean environment (no provider keys exported). Live and fork suites need provider keys; the fork suite needs the Surfpool binary. Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Security model
+
+- Non-custodial: no private keys on the server; every transaction is signed by the user.
+- Provider keys are server-side only; the browser sees two public variables.
+- The signed transaction is validated against the reviewed one (core digest, blockhash, wallet-added instructions, lend instructions) and re-simulated before send.
+- Invoice reservation and attempt state change in one atomic D1 batch; rate limits, per-transaction cap (10,000 USDC) and eligibility rules apply.
+- Details and threat notes: [docs/SECURITY.md](docs/SECURITY.md).
+
+## Honest limitations
+
+- No confirmed mainnet settlement yet. The first real payment is an owner-gated step ([docs/OWNER_ACTIONS.md](docs/OWNER_ACTIONS.md)).
+- The Worker's measured edge CPU (for example wallet analysis p50 7.6 ms, Earn deposit prep p50 about 18 ms) exceeds the 10 ms Cloudflare Free target for some routes; see [docs/CPU.md](docs/CPU.md). Partial and full Earn withdrawal edge CPU is unmeasured.
+- Signed-in UI journeys were not exercised end to end in this environment; API journeys and signed-out UI were.
+- Surfpool results are a local fork, not mainnet.
+- Mainnet only; assets with no live Jupiter route are shown as reference only.
 
 ## Docs
-[ARCHITECTURE](docs/ARCHITECTURE.md) · [EVIDENCE](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [SECURITY](docs/SECURITY.md) · [COINGECKO](docs/COINGECKO.md) · [TESTING](docs/TESTING.md) · [DEPLOYMENT](docs/DEPLOYMENT.md) · [LIMITATIONS](docs/LIMITATIONS.md)
 
-Market data by [CoinGecko](https://www.coingecko.com/en/api). Not financial advice; values are estimates, rates are variable, Earn is not insured.
+[Architecture](docs/ARCHITECTURE.md) · [CoinGecko](docs/COINGECKO.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md) · [Evidence](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [Limitations](docs/LIMITATIONS.md) · [Deployment](docs/DEPLOYMENT.md) · [Demo](docs/DEMO.md) · [Owner actions](docs/OWNER_ACTIONS.md) · [Progress](PROGRESS.md)
+
+Price data by CoinGecko.

@@ -46,3 +46,9 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 - [x] Production browser e2e run against the live URL: 50/50 pass (10 views x 5 widths); the expected 404 for an unknown invoice is ignored
 - [ ] Credentials pasted in chat must be rotated by the owner: create new keys at each provider, run `scripts/rotate-secrets.sh`, revoke old keys, delete the Cloudflare `tally-deploy` token, remove stale Privy origins
 - [ ] Concurrency tests rely on D1's atomic conditional UPDATE; the local shim serialises calls, so they do not prove true parallelism
+
+## Submission pass (2026-12-10)
+* README rewritten with genuine production screenshots (`docs/img/`, sample-data views labelled; no Plan screenshot because it needs sign-in).
+* Recovery wording corrected: a network-refused payment now says it has most likely not been charged but cannot be confirmed until the final check finishes (was "Nothing has been charged"). Worker redeployed, version 02a13728-514f-4e74-99f0-6dc086e39956.
+* Demo rehearsal Earn extraction fixed (`markets[0]`); regenerated evidence shows onChainVerified true, 326 bps. Level D (mainnet settlement) remains absent.
+* Verified counts: offline 263, live 10, Surfpool fork 7 (local fork, not mainnet), probe 7, production journey 13/13, production responsive e2e 50/50.

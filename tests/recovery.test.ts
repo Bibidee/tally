@@ -246,7 +246,7 @@ describe('release-readiness: monotonic finality, fail-closed recovery, honest st
     const i = await mkInvoice(); const a = await prepare(i); node.mode = 'reject'; await submit(a); node.height = LV + 100;
     const held = await payStatus(i.id);
     expect(held.state).toBe('submitted'); expect(held.recovery).toMatchObject({ kind: 'network_refused', canRetryNow: false, safeToReleaseAfterHeight: LV + 150, currentHeight: LV + 100, blocksRemaining: 51 });
-    expect(held.recovery.why).toMatch(/never charged twice/); expect(held.recovery.nextStep).toMatch(/Nothing has been charged/); expect(held.recovery.nextStep).not.toMatch(/two minutes/);
+    expect(held.recovery.why).toMatch(/never charged twice/); expect(held.recovery.nextStep).toMatch(/most likely not been charged, but that cannot be confirmed/); expect(held.recovery.nextStep).not.toMatch(/two minutes|Nothing has been charged/);
     node.mode = 'ok'; node.height = LV + 151; await new Promise(r => setTimeout(r, 3100)); const after = await payStatus(i.id);
     expect(after.state).toBe('pending'); expect(after.recovery).toBeNull(); expect(await invRow(i.id)).toMatchObject({ state: 'pending', r: null });
   });
