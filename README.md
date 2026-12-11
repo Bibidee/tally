@@ -57,7 +57,7 @@ Plan (bills, earmarks, 30-day timeline) requires sign-in and has no public sampl
 
 - **My Money.** Market reference value next to estimated accessible USDC, with the gap and the reason for each asset. Any public Solana address can be explored read-only at `/explore/<address>`. Small tokens that were not quoted are reported as *not checked* (separately from measured conversion loss) and can be checked on demand; tokens missing from CoinGecko's main price feed fall back to its on-chain price (labelled as a rough reference); unknown stays unknown; an Earn deposit (jlUSDC) is shown as *In Earn, not spendable*.
 - **Pay.** Enter an amount; TALLY returns which assets can cover it from live Jupiter quotes, then builds one atomic transaction (swap, if needed, plus exact USDC transfer). You review the validated effects, then sign in your wallet.
-- **Plan.** Recurring bills, a 30-day timeline, and earmarks that reserve assets for bills so coverage is computed against what is really free.
+- **Plan.** Savings goals and gap alerts sit beside bills (see `docs/GOALS_ALERTS.md`): bills are served first, goals share what is left, and alerts are in-app warnings that never lock or block anything. Recurring bills, a 30-day timeline, and earmarks that set assets aside (planning only, nothing is locked) so coverage is computed against what is really free.
 - **Get Paid.** Create a payment request with a reference amount in your currency. It is settled and detected on-chain, can be paid once, and a second payment is refused or flagged.
 - **Earn.** Deposit or withdraw USDC on Jupiter Lend. Rates and liquidity are read live and cross-checked on-chain; the position is shown apart from spendable money.
 - **Activity.** Every action with its evidence level. "Prepared" means nothing was sent; only transactions verified on-chain become receipts, and finality never regresses. Balances, Earn positions and Activity refresh by themselves after a verified settlement. **Export statement** downloads a CSV of every verified record in a date range (not just the latest 100), with fees, signatures and Solscan links, safe against spreadsheet formula injection.
@@ -90,14 +90,14 @@ The headline feature, **reference value minus quote-verified accessible value**,
 flowchart LR
   U[User and wallet] --> W[Next.js app on Vercel]
   W -->|"/v1 API"| A[Cloudflare Worker, Hono]
-  A --> D[(D1: requests, attempts, receipts, bills)]
+  A --> D[(D1: requests, attempts, receipts, bills, goals, alerts)]
   A --> CG[CoinGecko: prices, liquidity, risk, FX]
   A --> J[Jupiter: quotes, swap build, Lend]
   A --> H[Helius RPC: balances, simulation, status]
   W --> P[Privy: sign-in, wallet]
   A --> V{{Validator and reconciler}}
   V -->|"checks signed bytes"| H
-  C[Cron every 5 min] --> A
+  C[Cron: reconcile every 5 min; coverage monitor every 15 min] --> A
 ```
 
 `packages/engine` holds pure logic (money math, valuation, planner, validator, reconciliation); `packages/adapters` wraps providers; `apps/api` is the Worker; `apps/web` is the app; `packages/contracts` defines shared types. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -106,7 +106,7 @@ flowchart LR
 
 | Suite | Result | What it proves |
 |---|---|---|
-| Offline (`npm test`) | 329 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
+| Offline (`npm test`) | 373 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
 | Live (`npm run test:live`) | 11 passing | Real providers, payment **simulated** against mainnet, nothing broadcast; level B |
 | Surfpool fork (`npm run test:fork`) | 7 passing, Surfpool 1.9.0 | Settlement on a **local fork of mainnet state**; not mainnet; level C |
 | Earn CPU probe | 7 passing | Measurement harness |
@@ -160,6 +160,6 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 ## Docs
 
-[Architecture](docs/ARCHITECTURE.md) · [CoinGecko](docs/COINGECKO.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md) · [Evidence](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [Limitations](docs/LIMITATIONS.md) · [Deployment](docs/DEPLOYMENT.md) · [Demo](docs/DEMO.md) · [Owner actions](docs/OWNER_ACTIONS.md) · [Progress](PROGRESS.md)
+[Architecture](docs/ARCHITECTURE.md) · [Goals and alerts](docs/GOALS_ALERTS.md) · [CoinGecko](docs/COINGECKO.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md) · [Evidence](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [Limitations](docs/LIMITATIONS.md) · [Deployment](docs/DEPLOYMENT.md) · [Demo](docs/DEMO.md) · [Owner actions](docs/OWNER_ACTIONS.md) · [Progress](PROGRESS.md)
 
 Price data by CoinGecko.

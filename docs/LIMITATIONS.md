@@ -19,3 +19,5 @@
 | Surfpool venues | Fork tests restrict Jupiter to deterministic AMMs (Raydium CLMM, Orca Whirlpool, Meteora DLMM) because price-feed-driven venues need a live slot |
 
 Reference-currency amounts are denominations only, recipients always receive USDC. Earn rates are variable and not guaranteed.
+
+* **Goals and gap alerts:** planning only. Progress uses the same conservative accessible value as bills (each asset quoted on its own, not a guaranteed combined amount) and is recalculated on read; the Worker has no per-user history of progress. A bill or goal that was never reliably covered gets a deadline warning when due soon, but not a "became underfunded" alert. Alerts are in-app only (no push or email). The scheduled monitor checks at most 2 recently active users per 15-minute tick (about 190 user-checks a day on the free tier), so with many users an alert can lag by hours until the user opens Plan, which evaluates immediately. Monitoring is skipped for a user whose market data is unavailable or stale; it never turns missing data into an alert. Earn deposits are not yet included in the pre-sign impact preview (Pay only).

@@ -1,0 +1,107 @@
+{
+  "kind": "production-goals-alerts-journey",
+  "at": "2026-12-11T22:05:11.301Z",
+  "note": "Throwaway keypairs; no funds; nothing signed or broadcast.",
+  "steps": [
+    {
+      "name": "create goal",
+      "ok": true,
+      "detail": 201
+    },
+    {
+      "name": "edit goal",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "name": "earmark a token towards the goal (planning record only)",
+      "ok": true,
+      "detail": [
+        200,
+        1
+      ]
+    },
+    {
+      "name": "plan returns the goal beside the bill; empty wallet is never shown as funded",
+      "ok": true,
+      "detail": {
+        "goal": {
+          "status": "unfunded",
+          "allocatedMinor": "0",
+          "targetMinor": "90000",
+          "notCounted": [
+            {
+              "mint": "So11111111111111111111111111111111111111112",
+              "symbol": null,
+              "reason": "Not held right now"
+            }
+          ]
+        },
+        "confidence": "ok",
+        "note": "Goals are planning records. They are funded after upcoming bills, never lock money, and Earn positions, pending income and unassessed assets are never counted."
+      }
+    },
+    {
+      "name": "a bill due within 7 days that the (empty) wallet cannot cover raises ONE deadline alert, in-app only, with a non-locking message",
+      "ok": true,
+      "detail": [
+        {
+          "kind": "deadline",
+          "severity": "warning",
+          "title": "Rent is due in 5 days and not fully covered"
+        }
+      ]
+    },
+    {
+      "name": "re-reading the plan does not duplicate the alert or its notification",
+      "ok": true,
+      "detail": {
+        "alerts": 1,
+        "notifications": 1
+      }
+    },
+    {
+      "name": "impact preview is hypothetical: returns an estimate and writes no alert or notification",
+      "ok": true,
+      "detail": {
+        "known": true,
+        "note": "An estimate for planning only. It never blocks or changes the payment, and nothing is locked."
+      }
+    },
+    {
+      "name": "user isolation: another user sees no goals, cannot read or change them, sees no alerts",
+      "ok": true,
+      "detail": [
+        200,
+        404,
+        404
+      ]
+    },
+    {
+      "name": "goals require sign-in",
+      "ok": true,
+      "detail": 401
+    },
+    {
+      "name": "completing releases the goal from the plan",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "name": "reopen and archive",
+      "ok": true,
+      "detail": [
+        200,
+        200
+      ]
+    },
+    {
+      "name": "cleanup: delete both throwaway users and their data",
+      "ok": true,
+      "detail": [
+        200,
+        200
+      ]
+    }
+  ]
+}
