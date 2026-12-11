@@ -144,7 +144,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
       }
       case LIGHTHOUSE_PROGRAM:
         if (!opts.allowWalletInjected) reject('PROGRAM_NOT_ALLOWED', 'wallet-injected instruction not permitted before signing');
-        checkLighthouse(ix, guards, i); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions', { reason: 'too_many_guards', count: lighthouse, max: MAX_LIGHTHOUSE_IX });
+        checkLighthouse(ix, guards, i); if (++lighthouse > guards.maxGuards) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions', { reason: 'too_many_guards', count: lighthouse, max: guards.maxGuards });
         break;
       default: reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
     }
@@ -215,7 +215,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
     } else if (ix.programId === P.token) {
       // SDK may wrap with sync/close only for wSOL; USDC earn has none.
       reject('TOKEN_IX', 'direct token instructions are not expected for USDC Earn');
-    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { checkLighthouse(ix, guards, i); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions', { reason: 'too_many_guards', count: lighthouse, max: MAX_LIGHTHOUSE_IX }); }
+    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { checkLighthouse(ix, guards, i); if (++lighthouse > guards.maxGuards) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions', { reason: 'too_many_guards', count: lighthouse, max: guards.maxGuards }); }
     else reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
   }
   if (lend < 1) reject('NO_LEND_IX', 'no lending instruction found');
@@ -243,21 +243,24 @@ export const messageBytes = (tx: VersionedTransaction): Uint8Array => tx.message
  *    changes those instructions' own account flags, which the core digest (checkSignedMatchesReview) binds, so that is refused as MESSAGE_SUBSTITUTED.
  * Layout verified against the published lighthouse-sdk 3.0.0 instruction enum and account metas.
  */
-export const MAX_LIGHTHOUSE_IX = 8;
+/** Floor and hard ceiling of the guard-count bound. The effective bound for a transaction is the number of distinct accounts its reviewed instructions touch (see guardContext). */
+export const MAX_LIGHTHOUSE_IX = 8; export const HARD_MAX_LIGHTHOUSE_IX = 32;
 export const LIGHTHOUSE_MEMORY_WRITE = 0; export const LIGHTHOUSE_MEMORY_CLOSE = 1;
 /** Assert* discriminator -> exact number of accounts the program takes. */
 export const LIGHTHOUSE_ASSERT_ACCOUNTS: Readonly<Record<number, number>> = {
   2: 1, 3: 1, 4: 2, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 0, 16: 2, 17: 1,
 };
-export interface GuardContext { signer: string; coreSigners: Set<string>; coreWritable: Set<string> }
+export interface GuardContext { signer: string; coreSigners: Set<string>; coreWritable: Set<string>; maxGuards: number }
 /** Roles the reviewed (non-guard, non-compute-budget) instructions already use. */
 export function guardContext(m: DecodedMessage, signer: string): GuardContext {
-  const coreSigners = new Set<string>(), coreWritable = new Set<string>();
+  const coreSigners = new Set<string>(), coreWritable = new Set<string>(), touched = new Set<string>();
   for (const i of m.ixs) {
     if (i.programId === LIGHTHOUSE_PROGRAM || i.programId === P.computeBudget) continue;
-    for (const k of i.keys) { if (k.isSigner) coreSigners.add(k.pubkey); if (k.isWritable) coreWritable.add(k.pubkey); }
+    for (const k of i.keys) { touched.add(k.pubkey); if (k.isSigner) coreSigners.add(k.pubkey); if (k.isWritable) coreWritable.add(k.pubkey); }
   }
-  return { signer, coreSigners, coreWritable };
+  // A wallet asserts on the accounts a transaction touches (a lending deposit touches 18, a plain transfer 8), so the number of guards is bounded
+  // by that, never by a fixed constant: a large, legitimate transaction needs more guards than a small one. Each guard is still validated on its own.
+  return { signer, coreSigners, coreWritable, maxGuards: Math.min(HARD_MAX_LIGHTHOUSE_IX, Math.max(MAX_LIGHTHOUSE_IX, touched.size)) };
 }
 export function checkLighthouse(ix: DecodedMessage['ixs'][number], ctx: GuardContext, index = -1) {
   const d = ix.data; const disc = d.length ? d[0]! : null;

@@ -106,7 +106,7 @@ flowchart LR
 
 | Suite | Result | What it proves |
 |---|---|---|
-| Offline (`npm test`) | 291 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
+| Offline (`npm test`) | 295 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
 | Live (`npm run test:live`) | 10 passing | Real providers, payment **simulated** against mainnet, nothing broadcast; level B |
 | Surfpool fork (`npm run test:fork`) | 7 passing, Surfpool 1.9.0 | Settlement on a **local fork of mainnet state**; not mainnet; level C |
 | Earn CPU probe | 7 passing | Measurement harness |
@@ -141,7 +141,7 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 ## Honest limitations
 
-- Mainnet settlement is verified for a single direct USDC payment only. Swap payments and all Earn actions are unverified on mainnet; an Earn deposit from a real wallet is currently being diagnosed (a wallet-injected guard instruction is refused, so nothing is sent).
+- Mainnet settlement is verified for a single direct USDC payment only. Swap payments and all Earn actions are unverified on mainnet; the Earn deposit refusal seen on a real wallet was diagnosed from the production audit log (the wallet added 11 guards; a fixed cap of 8 refused it) and corrected, but no Earn transaction has settled on mainnet yet.
 - The Worker's measured edge CPU (for example wallet analysis p50 7.6 ms, Earn deposit prep p50 about 18 ms) exceeds the 10 ms Cloudflare Free target for some routes; see [docs/CPU.md](docs/CPU.md). Partial and full Earn withdrawal edge CPU is unmeasured.
 - Signed-in UI journeys were not exercised end to end in this environment; API journeys and signed-out UI were.
 - Surfpool results are a local fork, not mainnet.
