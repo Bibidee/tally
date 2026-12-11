@@ -7,7 +7,9 @@ const SOL = MAINNET.wsol.mint; const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7Y
 const px = (usd: string) => ({ priceUsd: parseDecimal(usd), updatedAt: '2026-12-10T00:00:00Z', change24hPct: 1.5 });
 /** Linear fake Jupiter: out = in × rate, minOut after 1% slippage. */
 const jup = (rates: Record<string, number>) => ({ quoteFn: (p: { inputMint: string }) => async (inAmount: bigint) => { const out = BigInt(Math.floor(Number(inAmount) * rates[p.inputMint]!)); return { inAmount, outAmount: out, minOut: (out * 99n) / 100n }; } }) as any;
-const cg = (prices: Record<string, string>) => ({ tokenPrices: async (m: string[]) => ({ data: new Map(m.filter(x => prices[x]).map(x => [x, px(prices[x]!)])) }) }) as any;
+const cg = (prices: Record<string, string>, onchain: Record<string, string> = {}) => ({
+  resolvePrices: async (m: string[], o: { skip?: (x: string) => boolean } = {}) => ({
+    prices: new Map(m.filter(x => (prices[x] || onchain[x]) && !(!prices[x] && o.skip?.(x))).map(x => [x, { ...px((prices[x] ?? onchain[x])!), source: prices[x] ? 'simple' : 'onchain' }])), provenance: [], failed: false }) }) as any;
 const view = (hs: { mint: string; symbol: string; decimals: number; balanceBase: string; status?: string }[], accessibleMicro: string) => ({ holdings: hs.map(h => ({ status: 'quoted', flags: [], ...h })), summary: { accessibleMicroUsd: accessibleMicro }, solLamports: '1000000000', feeReserveOk: true }) as any;
 // 1 SOL = $150 → 1e9 lamports → 150e6 USDC base: rate 0.15 USDC-base per lamport. BONK 1 = $0.00002 → 5 decimals: 1e5 base → 2000 USDC-base: rate 0.02
 const rates = { [SOL]: 0.15, [BONK]: 0.02 };
@@ -34,6 +36,10 @@ describe('amount-specific affordability', () => {
     const JL = MAINNET.earnUsdcFToken;
     const r = await affordabilityFor({ cg: cg({ [JL]: '1.07' }), jup: jup({ ...rates, [JL]: 1.07 }), view: view([{ mint: JL, symbol: 'jlUSDC', decimals: 6, balanceBase: '900000000', status: 'earn_position' }], '0') }, { payer: 'P', requiredUsdcBase: 30_000_000n, slippageBps: 100, upcomingCommitmentsMicroUsd: null });
     expect(r.candidates.find(x => x.mint === JL)).toBeUndefined(); expect(r.fundableCount).toBe(0);
+  });
+  it('a long-tail token priced only by the on-chain fallback is sized through the same resolver', async () => {
+    const r = await affordabilityFor({ cg: cg({}, { [BONK]: '0.00002' }), jup: jup(rates), view: view([{ mint: BONK, symbol: 'BONK', decimals: 5, balanceBase: '500000000' }], '10000000') }, { payer: 'P', requiredUsdcBase: 1_000_000n, slippageBps: 100, upcomingCommitmentsMicroUsd: null });
+    expect(r.candidates.find(x => x.mint === BONK)).toBeTruthy();
   });
   it('two assets that are each insufficient are NOT added into a combined capacity', async () => {
     const r = await affordabilityFor({ cg: cg({ [SOL]: '150', [BONK]: '0.00002' }), jup: jup(rates), view: view([{ mint: SOL, symbol: 'SOL', decimals: 9, balanceBase: '150000000' }, { mint: BONK, symbol: 'BONK', decimals: 5, balanceBase: '500000000' }], '999999999') }, { payer: 'P', requiredUsdcBase: 30_000_000n, slippageBps: 100, upcomingCommitmentsMicroUsd: null });

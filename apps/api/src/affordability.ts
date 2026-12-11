@@ -19,8 +19,8 @@ export async function affordabilityFor(d: AffordabilityDeps, a: { payer: string;
   const swappable = holdings.filter(h => h.mint !== MAINNET.usdc.mint && h.balanceBase > 0n && h.status !== 'unpriced' && h.status !== 'earn_position');
   const prices = new Map<string, Decimal>(); let priceInfo: Record<string, { updatedAt: string | null; change24hPct: number | null }> = {};
   if (swappable.length) {
-    const px = await d.cg.tokenPrices(swappable.map(h => h.mint));
-    for (const h of swappable) { const p = px.data?.get(h.mint); if (p) { prices.set(h.mint, p.priceUsd); priceInfo[h.mint] = { updatedAt: p.updatedAt, change24hPct: p.change24hPct ?? null }; } }
+    const px = await d.cg.resolvePrices(swappable.map(h => h.mint), { skip: m => m === MAINNET.earnUsdcFToken });
+    for (const h of swappable) { const p = px.prices.get(h.mint); if (p) { prices.set(h.mint, p.priceUsd); priceInfo[h.mint] = { updatedAt: p.updatedAt, change24hPct: p.change24hPct ?? null }; } }
   }
   // size the largest priced holdings (quote budget). The wallet view's SOL balance is ALREADY net of the 0.005 SOL fee reserve (portfolio.ts), so it is used as is: deducting the reserve again would understate what SOL can pay.
   const ranked = swappable.filter(h => prices.has(h.mint)).map(h => ({ h, usable: h.balanceBase }))

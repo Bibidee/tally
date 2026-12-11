@@ -43,18 +43,13 @@ export async function analysePortfolio(d: PortfolioDeps, address: string, curren
   if (spendableSol > 0n) all.push({ mint: MAINNET.wsol.mint, decimals: 9, amount: spendableSol, symbol: 'SOL' });
 
   const mints = all.filter(a => a.mint !== MAINNET.usdc.mint).map(a => a.mint);
-  const prices = mints.length ? await d.cg.tokenPrices(mints) : { data: new Map(), provenance: { source: 'coingecko', endpoint: '/simple/token_price/solana', fetchedAt: now.toISOString(), confidence: 'live' } as Provenance };
-  prov.push(prices.provenance);
-  // Long-tail fallback: mints the main feed does not list get CoinGecko's on-chain (DEX) price, in ONE extra batched call (30 mints max). Unknown stays unknown.
   const isEarn = (m: string) => m === MAINNET.earnUsdcFToken;
-  const priceSource = new Map<string, 'simple' | 'onchain'>(); const onchainExtra = new Map<string, { liquidityUsd?: number; volume24hUsd?: number }>();
-  for (const m of prices.data?.keys() ?? []) priceSource.set(m, 'simple');
-  const missing = mints.filter(m => !priceSource.has(m) && !isEarn(m)).slice(0, 30); let onchainFailed = false;
-  if (missing.length && !d.cg.disabled) {
-    const oc = await d.cg.onchainPrices(missing); prov.push(oc.provenance); onchainFailed = oc.provenance.confidence === 'unavailable';
-    if (oc.data) { const merged = new Map(prices.data ?? []); for (const [m, v] of oc.data) { merged.set(m, { priceUsd: v.priceUsd, updatedAt: null }); priceSource.set(m, 'onchain'); onchainExtra.set(m, { liquidityUsd: v.liquidityUsd, volume24hUsd: v.volume24hUsd }); } (prices as { data: typeof merged | null }).data = merged; }
-  }
-  const priceProviderDown = prices.provenance.confidence === 'unavailable' || onchainFailed || !!d.cg.disabled;
+  // one shared resolver (main feed, then on-chain fallback for unlisted mints); unknown stays unknown
+  const resolved = await d.cg.resolvePrices(mints, { skip: isEarn }); prov.push(...resolved.provenance);
+  const prices = { data: new Map([...resolved.prices].map(([m, v]) => [m, { priceUsd: v.priceUsd, updatedAt: v.updatedAt, change24hPct: v.change24hPct }])) };
+  const priceSource = new Map<string, 'simple' | 'onchain'>([...resolved.prices].map(([m, v]) => [m, v.source]));
+  const onchainExtra = new Map<string, { liquidityUsd?: number; volume24hUsd?: number }>([...resolved.prices].filter(([, v]) => v.source === 'onchain').map(([m, v]) => [m, { liquidityUsd: v.liquidityUsd, volume24hUsd: v.volume24hUsd }]));
+  const priceProviderDown = resolved.failed;
   const fx = await d.cg.fiatPerUsd(currency); prov.push(fx.provenance);
 
   // rank by reference value to bound evidence + quote calls

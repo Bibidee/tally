@@ -101,6 +101,29 @@ export class CoinGeckoClient {
     return { data: any ? out : null, provenance: worst ?? this.prov('/onchain/simple/networks/solana/token_price', 'unavailable', this.now(), 'no mints') };
   }
 
+  /**
+   * THE price resolver (portfolio, affordability and payment preparation all use it): the main mint-keyed feed first, then CoinGecko's on-chain (DEX)
+   * price for mints the main feed does not list (one batched call, 30 max). Each price is tagged with its source; on-chain prices carry no timestamp.
+   * `failed` is true when a provider call failed, so callers can tell "not listed" from "provider down". Unknown stays unknown, never zero.
+   */
+  async resolvePrices(mints: string[], opts: { skip?: (m: string) => boolean } = {}): Promise<{
+    prices: Map<string, { priceUsd: Decimal; updatedAt: string | null; change24hPct?: number; source: 'simple' | 'onchain'; liquidityUsd?: number; volume24hUsd?: number }>;
+    provenance: Provenance[]; failed: boolean;
+  }> {
+    const prices = new Map<string, { priceUsd: Decimal; updatedAt: string | null; change24hPct?: number; source: 'simple' | 'onchain'; liquidityUsd?: number; volume24hUsd?: number }>();
+    const provenance: Provenance[] = []; if (!mints.length) return { prices, provenance, failed: false };
+    const main = await this.tokenPrices(mints); provenance.push(main.provenance);
+    let failed = main.provenance.confidence === 'unavailable' || !!this.disabled;
+    for (const [m, v] of main.data ?? []) prices.set(m, { ...v, source: 'simple' });
+    const missing = mints.filter(m => !prices.has(m) && !(opts.skip?.(m))).slice(0, 30);
+    if (missing.length && !this.disabled) {
+      const oc = await this.onchainPrices(missing); provenance.push(oc.provenance);
+      if (oc.provenance.confidence === 'unavailable') failed = true;
+      for (const [m, v] of oc.data ?? []) prices.set(m, { priceUsd: v.priceUsd, updatedAt: null, source: 'onchain', liquidityUsd: v.liquidityUsd, volume24hUsd: v.volume24hUsd });
+    }
+    return { prices, provenance, failed };
+  }
+
   /** Fiat per 1 USD using USDC's CoinGecko prices (reference FX, not bank FX). Timestamped. */
   async fiatPerUsd(currency: string): Promise<Provided<{ rate: Decimal; updatedAt: string | null }>> {
     const c = currency.toLowerCase();

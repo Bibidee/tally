@@ -1,7 +1,7 @@
 {
   "kind": "mainnet-transactions",
   "level": "D",
-  "note": "All four transactions were prepared by TALLY, signed by the owner's wallet, finalized on Solana mainnet, and independently re-read from an RPC node at finalized commitment. Details live in the per-transaction evidence files.",
+  "note": "All six transactions were prepared by TALLY, signed by the owner's wallet, finalized on Solana mainnet, and independently re-read from an RPC node at finalized commitment. Details live in the per-transaction evidence files.",
   "wallet": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
   "recipientWallet": "DJ9GEBf2vi27hnLsXyMCCg5ZAeC6u6UN9Fokua1nRBZJ",
   "transactions": [

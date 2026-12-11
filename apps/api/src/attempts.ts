@@ -34,13 +34,15 @@ export async function createPaymentQuote(env: Env, a: { invoiceId: string; payer
   if (open) throw new HttpError(409, 'PAYMENT_IN_FLIGHT', 'A payment for this request was already submitted and is being verified; refresh status instead of paying again.');
   const { usdcBase, fx } = await resolveRequirement(env, inv);
   if (usdcBase <= 0n || usdcBase > MAX_PAYMENT_USDC_BASE) throw new HttpError(422, 'AMOUNT_CAP', 'Amount is outside the permitted range for a single payment (max 10,000 USDC).');
+  // Backend eligibility: the Earn share token is a deposit, never a payment funding asset (withdraw it first).
+  if (a.inputMint === MAINNET.earnUsdcFToken) throw new HttpError(422, 'EARN_POSITION_NOT_SPENDABLE', 'This is an Earn deposit (jlUSDC), not spendable funds. Withdraw it on the Earn page first, then pay with the USDC.');
   const { cg, jup, rpc } = services(env);
   let price, decimals, balance = 0n;
   const [bals, solBal] = await Promise.all([rpc.tokenBalances(a.payer), rpc.solBalance(a.payer)]);
   checkEligibility({ payer: a.payer, recipient: inv.recipient, inputMint: a.inputMint, usdcMint: MAINNET.usdc.mint, solLamports: solBal, restricted: bals.restricted });
   if (a.inputMint !== MAINNET.usdc.mint) {
-    const prices = await cg.tokenPrices([a.inputMint]);
-    const p = prices.data?.get(a.inputMint);
+    const prices = await cg.resolvePrices([a.inputMint]);
+    const p = prices.prices.get(a.inputMint);
     if (!p) throw new HttpError(422, 'NO_REFERENCE_PRICE', 'CoinGecko has no price for this asset, so a safe conversion amount cannot be sized.');
     price = p.priceUsd;
     if (a.inputMint === MAINNET.wsol.mint) { decimals = 9; balance = solBal > 5_000_000n ? solBal - 5_000_000n : 0n; }

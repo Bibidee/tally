@@ -94,6 +94,13 @@ describe('bills and invoices (private records stay private)', () => {
     expect((await h.call(`/v1/invoices/${id2}/cancel`, { method: 'POST', headers: a.auth })).status).toBe(409);
     expect((await h.call('/v1/quotes', { method: 'POST', json: { invoiceId: id2, payer: Keypair.generate().publicKey.toBase58(), inputMint: MAINNET.usdc.mint } })).status).toBe(409);
   });
+  it('an Earn deposit (jlUSDC) is rejected as a payment funding asset by the backend, before any pricing or RPC', async () => {
+    const a = await walletLogin(h); const { id } = await (await h.call('/v1/invoices', { method: 'POST', headers: a.auth, json: { title: 'x', recipient: a.address, mode: 'usdc_fixed', usdcBase: '1000000' } })).json() as any;
+    for (const path of ['/v1/quotes', '/v1/simulate']) {
+      const r = await h.call(path, { method: 'POST', json: { invoiceId: id, payer: Keypair.generate().publicKey.toBase58(), inputMint: MAINNET.earnUsdcFToken } });
+      expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('EARN_POSITION_NOT_SPENDABLE');
+    }
+  });
   it('expired invoices reject new authorization', async () => {
     const a = await walletLogin(h); const { id } = await (await h.call('/v1/invoices', { method: 'POST', headers: a.auth, json: { title: 'x', recipient: a.address, mode: 'usdc_fixed', usdcBase: '1000000' } })).json() as any;
     await h.DB.prepare("UPDATE invoices SET expires_at='2020-01-01T00:00:00.000Z' WHERE id=?").bind(id).run();

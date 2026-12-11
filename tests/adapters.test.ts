@@ -47,6 +47,14 @@ describe('Jupiter gate', () => {
 describe('CoinGecko adapter: degradation, never fabrication', () => {
   const mk = (f: any, opt: any = {}) => new CoinGeckoClient({ apiKey: 'k', fetchImpl: f, ...opt });
   const px = { [SOL]: { usd: 63.06, last_updated_at: 1796828314, usd_24h_change: 6.5 } };
+  it('resolvePrices: main feed first, on-chain fallback only for unlisted mints, source-tagged, no timestamp invented', async () => {
+    const OTHER = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'; const urls: string[] = [];
+    const c = mk(async (u: string) => { urls.push(u); if (u.includes('/onchain/')) return resp(200, { data: { attributes: { token_prices: { [OTHER]: '0.00002' } } } }); return resp(200, px); });
+    const r = await c.resolvePrices([SOL, OTHER]);
+    expect(r.prices.get(SOL)!.source).toBe('simple'); expect(r.prices.get(OTHER)).toMatchObject({ source: 'onchain', updatedAt: null }); expect(r.failed).toBe(false);
+    expect(urls.filter(u => u.includes('/onchain/')).length).toBe(1); expect(urls.find(u => u.includes('/onchain/'))).not.toContain(SOL);
+    const down = await mk(async () => resp(500, {})).resolvePrices([OTHER]); expect(down.prices.size).toBe(0); expect(down.failed).toBe(true);
+  });
   it('keys prices by mint and parses exactly', async () => {
     const c = mk(async () => resp(200, px)); const r = await c.tokenPrices([SOL]);
     expect(r.provenance.confidence).toBe('live'); expect(r.data!.get(SOL)!.priceUsd.v).toBe(63_060_000_000_000_000_000n);
