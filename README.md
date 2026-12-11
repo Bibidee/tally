@@ -87,7 +87,7 @@ There are **six finalized mainnet transactions**, prepared by TALLY, signed by a
 
 Re-check any of them yourself: `node scripts/verify-mainnet-payment.mjs <signature>` (also `verify-mainnet-swap-payment.mjs`, `verify-mainnet-earn.mjs`). **Not verified on mainnet:** swap payments funded by tokens other than SOL, and other wallets or amounts. Fork execution and simulation are never presented as settlement.
 
-The owner also completed manual mobile testing with an external wallet (signing, payments, Earn deposits, partial withdrawal, full redemption, affordability, first-time-recipient warnings, portfolio analysis, currency switching, CSV download). Only the on-chain transactions above leave a checkable artifact; the rest is reported, not recorded. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+The owner also confirms manual testing on both desktop and mobile, including the payment-request QR scanning flow across devices, and with an external wallet on mobile (signing, payments, Earn deposits, partial withdrawal, full redemption, affordability, first-time-recipient warnings, portfolio analysis, currency switching, CSV download). Only the on-chain transactions above leave a checkable artifact; the rest is reported, not recorded. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## Try it
 
@@ -155,7 +155,7 @@ Each kind of verification is reported separately and never as another.
 | Surfpool fork (`npm run test:fork`) | **7 passing**, local fork of mainnet state, **not mainnet** | C |
 | Privy test-account sign-in (automated) | Passed: authenticated Worker calls and embedded wallet detection. No automated financial signing; ordinary email delivery untested | B |
 | Finalized mainnet settlement | **Six** transactions, independently re-read from RPC | D |
-| Manual mobile testing | Owner-reported, external wallet | M |
+| Manual desktop and mobile testing | Owner-reported: external-wallet interaction, payment-request QR scanning across devices, desktop usability. Specific browsers, OS versions and devices not recorded | M |
 
 Details and exact scope: [docs/TESTING.md](docs/TESTING.md), [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
@@ -190,7 +190,7 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 - **Phantom warning unresolved.** Phantom intermittently shows "this dApp could be malicious" for TALLY. The cause is not established; nothing was bypassed. The review pack is ready for the owner to submit: [docs/PHANTOM_REVIEW.md](docs/PHANTOM_REVIEW.md).
 - **Mainnet scope.** Settlement is verified for six transactions from one wallet. Swap payments funded by tokens other than SOL are verified only on a local fork (level C).
-- **Cross-device signing is not automated.** Signing was tested manually on a phone with an external wallet. There is no automated financial signing, no embedded-wallet signing test, no iOS and Android coverage matrix across wallets, and ordinary email delivery has not been tested.
+- **Cross-device testing is manual, not automated.** The owner reports successful manual desktop and mobile testing, external-wallet signing and QR scanning across devices. There is no comprehensive automated cross-device suite: no automated financial signing, no embedded-wallet signing test, no recorded browser, OS or wallet-app matrix, and ordinary email delivery has not been tested.
 - **Cloudflare CPU.** Measured edge CPU for heavy routes (for example Earn deposit preparation, production p50 17.6 ms and p99 67 ms) exceeds the 10 ms Free-plan target, and the internal p50 5 ms / p99 8 ms goal was not met. No invocation was rejected in the observed windows, but that is not a guarantee. Withdrawal CPU is bounded, not isolated (one production minute peaked at 36.7 ms). See [docs/CPU.md](docs/CPU.md).
 - **Estimates, not promises.** Accessible value is an estimate from quotes at one moment, each asset quoted on its own, not a guaranteed combined amount.
 - **Scheduled monitoring capacity.** The Cron monitor checks at most 2 recently active users every 15 minutes (about 190 checks a day on the free tier); with many users an alert can lag until the user opens Plan.

@@ -44,7 +44,9 @@ Per-transaction detail: [`mainnet-payment-verification.json`](../evidence/mainne
 | [`prod-worker-cpu.json`](../evidence/prod-worker-cpu.json), [`ops-measurement.json`](../evidence/ops-measurement.json), [`cf-ops-windows.json`](../evidence/cf-ops-windows.json), [`earn-cpu/`](../evidence/earn-cpu), [`after-hardening/`](../evidence/after-hardening) | CPU and subrequest measurements and the BlockhashNotFound retry probe; see [CPU](CPU.md). Not a pass: several routes exceed the 10 ms Free-plan CPU target. |
 | [`surfpool-fork.json`](../evidence/surfpool-fork.json) | Fork execution (level C). It says in its own header that it is not mainnet. |
 
-## Manual mobile testing (owner-reported, level M)
+## Manual desktop and mobile testing (owner-reported, level M)
+
+The owner additionally confirms that TALLY was tested by hand on **both desktop and mobile**, and that the **payment-request QR code scanning flow was exercised successfully across devices**. The specific browsers, operating systems, wallet apps and device models were not recorded, so no coverage of any particular one is claimed. No artifact exists for these checks.
 
 The owner reports having completed, by hand on a phone with an external wallet against production: wallet signing, payments, Earn deposits, partial withdrawals, full redemption, the affordability check, first-time-recipient warnings, portfolio analysis, currency switching and CSV statement downloads. The six finalized transactions above are the artifact for signing, payments and Earn. For the others (affordability, recipient warnings, portfolio analysis, currency switching, CSV download) there is **no recorded artifact**: they are reported results, not evidence this repository can re-check. What has *not* been tested: embedded-wallet financial signing, the iOS and Android coverage matrix with several wallets, and email delivery for ordinary users.
 

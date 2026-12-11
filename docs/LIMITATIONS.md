@@ -23,8 +23,9 @@ Reference-currency amounts are denominations only, recipients always receive USD
 * **Goals and gap alerts:** planning only. Progress uses the same conservative accessible value as bills (each asset quoted on its own, not a guaranteed combined amount) and is recalculated on read; the Worker has no per-user history of progress. A bill or goal that was never reliably covered gets a deadline warning when due soon, but not a "became underfunded" alert. Alerts are in-app only (no push or email). The scheduled monitor checks at most 2 recently active users per 15-minute tick (about 190 user-checks a day on the free tier), so with many users an alert can lag by hours until the user opens Plan, which evaluates immediately. Monitoring is skipped for a user whose market data is unavailable or stale; it never turns missing data into an alert. Earn deposits are not yet included in the pre-sign impact preview (Pay only).
 
 ## Additional honest limits (documentation audit)
-* **Manual mobile testing is owner-reported.** Signing, payments, Earn, partial and full withdrawal, affordability, recipient warnings, portfolio analysis, currency switching and CSV download were tested by hand with an external wallet. Only on-chain transactions leave a checkable artifact.
-* **Cross-device automated signing coverage: none.** No iOS/Android wallet matrix.
+* **Manual desktop and mobile testing is owner-reported** (including payment-request QR scanning across devices); specific browsers, OS versions and devices were not recorded.
+* **Earlier mobile detail:** Signing, payments, Earn, partial and full withdrawal, affordability, recipient warnings, portfolio analysis, currency switching and CSV download were tested by hand with an external wallet. Only on-chain transactions leave a checkable artifact.
+* **Automated cross-device signing coverage: none.** Cross-device use is verified manually only; there is no automated iOS/Android wallet matrix.
 * **Swap payments funded by non-SOL tokens** are verified on a fork only, not on mainnet.
 * **Phantom warning** unresolved; owner-submitted review pending.
 * **Cloudflare CPU** above the 10 ms Free target on heavy routes; internal p50 5 ms / p99 8 ms goal not met.

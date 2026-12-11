@@ -16,7 +16,7 @@ Verified on 2026-12-11 against the current code (commit history in git). Every c
 | Scheduled monitor probe | `scripts/prod-monitor-probe.mjs` | alert raised by Cron at 22:18:23Z | B | Plan never opened by the user |
 | Privy test-account sign-in | `npm run test:e2e:login` | passed when run (no artifact kept) | B | Modal, code step, authenticated Worker calls (200), embedded wallet address detected. **No** financial signing, **no** ordinary email delivery |
 | Mainnet transactions | `scripts/verify-mainnet-*.mjs <signature>` | **6 finalized** | D | See [EVIDENCE.md](EVIDENCE.md) |
-| Manual mobile testing | by hand, external wallet | owner-reported | M | See [EVIDENCE.md](EVIDENCE.md); only the mainnet transactions leave an artifact |
+| Manual desktop and mobile testing | by hand: external-wallet interaction, payment-request QR scanning across devices, desktop usability | owner-reported | M | See [EVIDENCE.md](EVIDENCE.md); only the mainnet transactions leave an artifact. This is **not** a comprehensive automated cross-device suite: browsers, OS versions and devices were not recorded |
 | Earn CPU probe | `scripts/earn-cpu-probe.test.mjs` | 7 passing (recorded) | - | Measurement harness |
 
 CI (`.github/workflows/ci.yml`) runs typecheck, the offline suite, a Worker dry-run build, the web build and the documentation link check (`npm run check:docs`). The live and fork suites need provider secrets and the Surfpool binary, so they are run by hand and reported above.

@@ -27,7 +27,7 @@ Then re-run the read-only live suite with the new keys exported: `npm run test:l
 Use a fresh browser profile. Do not use a wallet holding more than you are willing to test with.
 
 - [ ] **Embedded wallet (email sign-in) on desktop and on a phone:** sign in, `/account` shows the Solana address, `/home` loads.
-- [ ] **External wallet (Phantom, Solflare) on desktop and on a phone (iOS Safari and Android Chrome):** connect, sign the login message, land on `/home`.
+- [x] **External wallet on desktop and on a phone:** done manually (owner-reported); specific wallets, browsers and OS versions were not recorded. Optional, only if you want a recorded matrix: Phantom and Solflare on iOS Safari and Android Chrome.
 - [ ] **First-time recipient warning:** open a payment request created by a different wallet, press Review payment. The warning must appear and the Sign button must stay disabled until the acknowledgement box is ticked.
 - [ ] **Affordability panel:** on the same payment page press "Check what can pay this exact amount". USDC shows as direct; a held token shows a maximum input, CoinGecko reference cost and overhead; the bills line appears when signed in.
 - [ ] **Held-invoice recovery panel:** this only appears after a submitted or refused payment. It is covered by automated tests; to see it for real you need the first real payment (section 4).
@@ -60,6 +60,7 @@ Jupiter developer support has said there are no restrictions on Nigerian users o
 
 ## Status update (documentation audit)
 * **Done:** the first real mainnet payment and the Earn flows (six finalized transactions, `docs/EVIDENCE.md`). Mobile manual checks reported by the owner supersede the original manual checklist items for external-wallet signing, payments, Earn, affordability, warnings, analysis, currency switching and CSV.
-* **Still untested:** embedded-wallet signing, ordinary email delivery, an iOS/Android wallet matrix.
+* **Also done (owner-reported):** manual desktop and mobile testing, external-wallet interaction, and the payment-request QR scanning flow across devices. This is manual coverage, not an automated cross-device suite.
+* **Still untested:** embedded-wallet signing, ordinary email delivery, a recorded iOS/Android browser-and-wallet matrix (an automated one does not exist).
 * **Still open (owner):** submit the Phantom review form; rotate credentials that were pasted into chat; delete the old Cloudflare `tally-deploy` token; clean up stale Privy origins.
 * **New:** capture genuine authenticated screenshots of Plan, goals and alerts from a signed-in session.
