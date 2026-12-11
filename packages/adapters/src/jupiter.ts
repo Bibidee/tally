@@ -12,6 +12,8 @@ export interface JupBuildResponse {
 }
 
 export class JupiterError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+/** A temporary provider problem (rate limit, timeout, 5xx, network) is NOT evidence that no route exists. */
+export function classifyQuoteError(e: unknown): 'no_route' | 'temporary' { return e instanceof JupiterError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408 ? 'no_route' : 'temporary'; }
 
 /** Jupiter Swap V2 Router /build client. Server-only: x-api-key header. ExactOut is never assumed.
  *  All requests pass through one gate that honours the gateway's sliding-window headers (x-ratelimit-remaining / -reset),

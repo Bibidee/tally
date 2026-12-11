@@ -5,9 +5,9 @@ import type { CoinGeckoClient, JupiterClient } from '@tally/adapters';
 export interface AffordabilityDeps {
   cg: CoinGeckoClient; jup: JupiterClient;
   /** Serialised portfolio view for the payer (CoinGecko-led analysis). */
-  view: { holdings: { imageUrl?: string | null; mint: string; symbol: string; decimals: number; balanceBase: string; status: ValuedHolding['status']; flags: string[] }[]; summary: { accessibleMicroUsd: string }; solLamports: string; feeReserveOk: boolean };
+  view: { holdings: { imageUrl?: string | null; mint: string; symbol: string; decimals: number; balanceBase: string; status: ValuedHolding['status']; conversion?: ValuedHolding['conversion']; flags: string[] }[]; summary: { accessibleMicroUsd: string }; solLamports: string; feeReserveOk: boolean };
 }
-const MAX_CANDIDATES = 4; const SOL_FEE_RESERVE = 5_000_000n;
+const MAX_CANDIDATES = 4;
 
 /**
  * Amount-specific affordability for ONE payment: for the exact requirement, each candidate asset is sized with a genuine Jupiter quote
@@ -15,15 +15,15 @@ const MAX_CANDIDATES = 4; const SOL_FEE_RESERVE = 5_000_000n;
  * Candidates are evaluated INDIVIDUALLY. Quotes drawn from the same pool are never added together into a "combined capacity".
  */
 export async function affordabilityFor(d: AffordabilityDeps, a: { payer: string; requiredUsdcBase: bigint; slippageBps: number; upcomingCommitmentsMicroUsd: bigint | null }) {
-  const holdings: ValuedHolding[] = d.view.holdings.map(h => ({ mint: h.mint, symbol: h.symbol, decimals: h.decimals, balanceBase: BigInt(h.balanceBase), referenceMicroUsd: null, quotedMicroUsd: null, gapMicroUsd: null, gapBps: null, status: h.status, flags: h.flags as RiskFlag[], explanation: [] }));
-  const swappable = holdings.filter(h => h.mint !== MAINNET.usdc.mint && h.balanceBase > 0n && h.status !== 'unpriced');
+  const holdings: ValuedHolding[] = d.view.holdings.map(h => ({ mint: h.mint, symbol: h.symbol, decimals: h.decimals, balanceBase: BigInt(h.balanceBase), referenceMicroUsd: null, quotedMicroUsd: null, gapMicroUsd: null, gapBps: null, status: h.status, conversion: h.conversion ?? 'quoted', flags: h.flags as RiskFlag[], explanation: [] }));
+  const swappable = holdings.filter(h => h.mint !== MAINNET.usdc.mint && h.balanceBase > 0n && h.status !== 'unpriced' && h.status !== 'earn_position');
   const prices = new Map<string, Decimal>(); let priceInfo: Record<string, { updatedAt: string | null; change24hPct: number | null }> = {};
   if (swappable.length) {
     const px = await d.cg.tokenPrices(swappable.map(h => h.mint));
     for (const h of swappable) { const p = px.data?.get(h.mint); if (p) { prices.set(h.mint, p.priceUsd); priceInfo[h.mint] = { updatedAt: p.updatedAt, change24hPct: p.change24hPct ?? null }; } }
   }
-  // size the largest priced holdings (quote budget); wSOL keeps a fee reserve
-  const ranked = swappable.filter(h => prices.has(h.mint)).map(h => ({ h, usable: h.mint === MAINNET.wsol.mint ? (h.balanceBase > SOL_FEE_RESERVE ? h.balanceBase - SOL_FEE_RESERVE : 0n) : h.balanceBase }))
+  // size the largest priced holdings (quote budget). The wallet view's SOL balance is ALREADY net of the 0.005 SOL fee reserve (portfolio.ts), so it is used as is: deducting the reserve again would understate what SOL can pay.
+  const ranked = swappable.filter(h => prices.has(h.mint)).map(h => ({ h, usable: h.balanceBase }))
     .map(x => ({ ...x, ref: valueMicroUsd(x.usable, x.h.decimals, prices.get(x.h.mint)!) })).filter(x => x.usable > 0n).sort((p, q) => (q.ref > p.ref ? 1 : q.ref < p.ref ? -1 : 0)).slice(0, MAX_CANDIDATES);
   const quotes = new Map<string, AmountQuote>();
   const solved = await Promise.all(ranked.map(async x => {

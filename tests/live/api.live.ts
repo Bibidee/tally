@@ -66,6 +66,11 @@ describe.skipIf(!live)('live: CoinGecko-led intelligence and real mainnet reads'
     expect(gapped[0].explanation.join(' ')).toMatch(/less than the reference value|pool depth/);
   });
 
+  it('CoinGecko on-chain price endpoint: returns mint-keyed prices with pool reserve for known tokens, nothing for a made-up mint', async () => {
+    const r = await services(h.env).cg.onchainPrices([BONK, MAINNET.earnUsdcFToken, '1nc1nerator11111111111111111111111111111111']);
+    expect(r.data).not.toBeNull(); expect(Number(r.data!.get(BONK)!.priceUsd.v)).toBeGreaterThan(0); expect(r.data!.get(BONK)!.liquidityUsd).toBeGreaterThan(0);
+    expect(r.data!.has('1nc1nerator11111111111111111111111111111111')).toBe(false); // unknown mint stays unknown
+  });
   it('token detail exposes CoinGecko pool/holder/volatility evidence', async () => {
     const j = await (await h.call(`/v1/market/token/${BONK}`)).json() as any;
     expect(j.evidence.poolLiquidityUsd).toBeGreaterThan(0); expect(j.evidence.top10HolderPct).toBeGreaterThan(0); expect(j.evidence.rangeBps7d).toBeGreaterThan(0); expect(j.price.usd).toBeTruthy();

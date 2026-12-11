@@ -458,3 +458,6 @@ a.nextup:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--amber)}
 .afford .afford-body .muted{display:block}
 .afford .afford-body .linklike{display:inline;white-space:normal;text-align:left}
 .afford-opts label{min-width:0}.afford-opts label>span{min-width:0;overflow-wrap:anywhere}
+
+.statement .field{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.statement input[type=date]{max-width:100%}

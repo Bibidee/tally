@@ -79,6 +79,28 @@ export class CoinGeckoClient {
     return { data: any ? out : null, provenance: worst ?? this.prov('/simple/token_price/solana', 'unavailable', this.now(), 'no mints') };
   }
 
+  /**
+   * Fallback for long-tail tokens the main price feed does not list: CoinGecko's on-chain (DEX-derived) price, mint-keyed, up to 30 mints per call.
+   * Carries pool reserve and volume, but NO price timestamp (so it is never presented as fresh) and is labelled by the caller as a rough reference.
+   * A mint missing from the answer stays unpriced; nothing is invented.
+   */
+  async onchainPrices(mints: string[]): Promise<Provided<Map<string, { priceUsd: Decimal; liquidityUsd?: number; volume24hUsd?: number }>>> {
+    const out = new Map<string, { priceUsd: Decimal; liquidityUsd?: number; volume24hUsd?: number }>(); let worst: Provenance | null = null; let any = false;
+    for (let i = 0; i < mints.length; i += 30) {
+      const batch = mints.slice(i, i + 30);
+      const r = await this.get<{ data?: { attributes?: { token_prices?: Record<string, string | null>; h24_volume_usd?: Record<string, string | null>; total_reserve_in_usd?: Record<string, string | null> } } }>(
+        `/onchain/simple/networks/solana/token_price/${batch.join(',')}?include_24hr_vol=true&include_total_reserve_in_usd=true`, this.priceTtl);
+      if (!worst || rank(r.provenance.confidence) > rank(worst.confidence)) worst = r.provenance;
+      const a = r.data?.data?.attributes; if (!a?.token_prices) continue; any = true;
+      for (const [mint, p] of Object.entries(a.token_prices)) {
+        if (!p || !/^\d*\.?\d+(e-?\d+)?$/i.test(p) || Number(p) <= 0) continue; // unparseable or non-positive: unknown, not zero
+        const num = (x?: string | null) => (x && Number.isFinite(Number(x)) ? Number(x) : undefined);
+        out.set(mint, { priceUsd: parseDecimal(Number(p)), liquidityUsd: num(a.total_reserve_in_usd?.[mint]), volume24hUsd: num(a.h24_volume_usd?.[mint]) });
+      }
+    }
+    return { data: any ? out : null, provenance: worst ?? this.prov('/onchain/simple/networks/solana/token_price', 'unavailable', this.now(), 'no mints') };
+  }
+
   /** Fiat per 1 USD using USDC's CoinGecko prices (reference FX, not bank FX). Timestamped. */
   async fiatPerUsd(currency: string): Promise<Provided<{ rate: Decimal; updatedAt: string | null }>> {
     const c = currency.toLowerCase();

@@ -29,6 +29,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   useEffect(() => { let on = true; setLoading(true); fn().then(d => { if (on) { setData(d); setErr(null); } }).catch(e => { if (on) setErr(errMsg(e)); }).finally(() => on && setLoading(false)); return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
+  useEffect(() => { const on = () => setN(x => x + 1); window.addEventListener('tally:settled', on); return () => window.removeEventListener('tally:settled', on); }, []);
   return { data, err, loading, reload: () => setN(x => x + 1) };
 }
 

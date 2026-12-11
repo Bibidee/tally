@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { api } from '@/lib/api';
+import { api, markSettled } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, parseUnits } from '@/lib/format';
 import { Banner, Confidence, NextUp, SignInGate, Spinner, TokenIcon, errMsg, useLoad } from '@/components/ui';
@@ -22,7 +22,7 @@ function Inner() {
     if (!base || base <= 0n) { setErr('Enter an amount greater than zero.'); setBusy(false); return; }
     try { setIntent(await api('/v1/earn/intents', { method: 'POST', body: { action, owner: address, amountBase: base.toString(), full: full && action === 'withdraw' } })); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } }
   async function sign() { if (!intent) return; setBusy(true); setErr(null);
-    try { const r = await s.signAndSubmit(intent.intentId, intent.unsignedTransaction); setIntent(null); const poll = async () => { const t = await api(`/v1/transactions/${r.id}`); setDone(t); if (!['confirmed', 'finalized', 'failed', 'expired', 'exception'].includes(t.state)) setTimeout(poll, 3000); else pos.reload(); }; poll(); }
+    try { const r = await s.signAndSubmit(intent.intentId, intent.unsignedTransaction); setIntent(null); const poll = async () => { const t = await api(`/v1/transactions/${r.id}`); setDone(t); if (!['confirmed', 'finalized', 'failed', 'expired', 'exception'].includes(t.state)) setTimeout(poll, 3000); else { if (['confirmed', 'finalized'].includes(t.state)) markSettled(); pos.reload(); } }; poll(); }
     catch (e) { const t = errMsg(e); setErr(/reject|declin|cancel|denied/i.test(t) ? 'Signing was cancelled. Nothing was sent.' : t); } finally { setBusy(false); } }
 
   return (<><h1>Earn</h1><p className="muted">Put idle USDC to work in Jupiter Lend and take it back out. Earn positions are separate from your spendable money.</p>

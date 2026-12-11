@@ -23,9 +23,17 @@ describe('amount-specific affordability', () => {
     expect(BigInt(c.minOutUsdcBase!)).toBeGreaterThanOrEqual(30_000_000n); expect(BigInt(c.maxInputBase!)).toBeGreaterThan(200_000_000n); // ≥ 0.2 SOL for $30 incl. slippage
     expect(BigInt(c.overheadMicroUsd!)).toBeGreaterThan(0n); expect(c.coingecko).toMatchObject({ change24hPct: 1.5 });
   });
-  it('wSOL keeps a fee reserve: it cannot be drained to fund the payment', async () => {
-    const r = await affordabilityFor({ cg: cg({ [SOL]: '150' }), jup: jup(rates), view: view([{ mint: SOL, symbol: 'SOL', decimals: 9, balanceBase: '205000000' }], '31000000') }, { payer: 'P', requiredUsdcBase: 30_000_000n, slippageBps: 100, upcomingCommitmentsMicroUsd: null });
-    const c = r.candidates.find(x => x.mint === SOL)!; expect(c.class).toBe('insufficient'); // 0.205 SOL would fund it ($30.44 after slippage) but the 0.005 SOL fee reserve is kept back
+  it('SOL in the wallet view is ALREADY net of the 0.005 SOL fee reserve: it is not deducted a second time', async () => {
+    // portfolio.ts subtracts the reserve once when it builds the SOL holding; affordability must use that balance as is.
+    const pay = (bal: string) => affordabilityFor({ cg: cg({ [SOL]: '150' }), jup: jup(rates), view: view([{ mint: SOL, symbol: 'SOL', decimals: 9, balanceBase: bal }], '31000000') }, { payer: 'P', requiredUsdcBase: 30_000_000n, slippageBps: 100, upcomingCommitmentsMicroUsd: null });
+    // 0.205 SOL covers $30 after 1% slippage ($30.44 minimum output). The old code removed another 0.005 SOL and called this "insufficient".
+    expect((await pay('205000000')).candidates.find(x => x.mint === SOL)!).toMatchObject({ class: 'individually_fundable' });
+    expect((await pay('195000000')).candidates.find(x => x.mint === SOL)!.class).toBe('insufficient'); // genuinely short: 0.195 SOL is $29.25
+  });
+  it('an Earn deposit (jlUSDC) is never offered as a way to pay', async () => {
+    const JL = MAINNET.earnUsdcFToken;
+    const r = await affordabilityFor({ cg: cg({ [JL]: '1.07' }), jup: jup({ ...rates, [JL]: 1.07 }), view: view([{ mint: JL, symbol: 'jlUSDC', decimals: 6, balanceBase: '900000000', status: 'earn_position' }], '0') }, { payer: 'P', requiredUsdcBase: 30_000_000n, slippageBps: 100, upcomingCommitmentsMicroUsd: null });
+    expect(r.candidates.find(x => x.mint === JL)).toBeUndefined(); expect(r.fundableCount).toBe(0);
   });
   it('two assets that are each insufficient are NOT added into a combined capacity', async () => {
     const r = await affordabilityFor({ cg: cg({ [SOL]: '150', [BONK]: '0.00002' }), jup: jup(rates), view: view([{ mint: SOL, symbol: 'SOL', decimals: 9, balanceBase: '150000000' }, { mint: BONK, symbol: 'BONK', decimals: 5, balanceBase: '500000000' }], '999999999') }, { payer: 'P', requiredUsdcBase: 30_000_000n, slippageBps: 100, upcomingCommitmentsMicroUsd: null });

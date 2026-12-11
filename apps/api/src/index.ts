@@ -1,3 +1,7 @@
+import { loadChecks, saveCheck, MAX_MINTS_PER_CHECK } from './convcheck';
+import { classifyQuoteError } from '@tally/adapters';
+import { buildStatement } from './statement';
+import { cachedWallet, storeWallet, invalidateWallet } from './walletcache';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { PublicKey } from '@solana/web3.js';
@@ -58,13 +62,37 @@ app.get('/v1/market/token/:mint', async c => { await limited(c, 'mkt', 60); cons
     provenance: [ev.provenance, px.provenance], attribution: COINGECKO_ATTRIBUTION }); });
 
 // ---- public address analysis (read-only exploration; never exposes private records) ----
-const walletCache = new Map<string, { at: number; v: unknown }>();
-async function walletView(env: Env, address: string, currency: string) {
-  const k = `${address}:${currency}`; const hit = walletCache.get(k); if (hit && Date.now() - hit.at < 20_000) return hit.v as Awaited<ReturnType<typeof analysePortfolio>>;
-  const s = services(env); const v = await analysePortfolio({ cg: s.cg, rpc: s.rpc, jup: s.jup }, address, currency);
-  walletCache.set(k, { at: Date.now(), v }); if (walletCache.size > 200) walletCache.delete(walletCache.keys().next().value!); return v;
+const sinceOf = (c: { req: { query: (k: string) => string | undefined } }) => Math.min(Number(c.req.query('since')) || 0, Date.now());
+async function walletView(env: Env, address: string, currency: string, since = 0) {
+  const k = `${address}:${currency}`; const hit = cachedWallet<Awaited<ReturnType<typeof analysePortfolio>>>(k, since); if (hit) return hit;
+  const s = services(env); const checked = await loadChecks(env, address).catch(() => undefined); const v = await analysePortfolio({ cg: s.cg, rpc: s.rpc, jup: s.jup }, address, currency, { checked });
+  storeWallet(k, v); return v;
 }
-app.get('/v1/wallet/:address', async c => { await limited(c, 'wallet', 20); const a = parseAddr(c.req.param('address')); const v = await walletView(c.env, a, currencyOf(c)); return c.json({ ...v, attribution: COINGECKO_ATTRIBUTION }); });
+app.get('/v1/wallet/:address', async c => { await limited(c, 'wallet', 20); const a = parseAddr(c.req.param('address')); const v = await walletView(c.env, a, currencyOf(c), sinceOf(c)); c.header('cache-control', 'no-store'); return c.json({ ...v, attribution: COINGECKO_ATTRIBUTION }); });
+
+/** On-demand "Check conversion value": one live full-balance Jupiter quote for up to 3 tokens the automatic pass skipped. Cached for 5 minutes per exact balance, rate limited, public-address safe (read-only). */
+app.post('/v1/wallet/:address/check', async c => { await limited(c, 'check', 10); const a = parseAddr(c.req.param('address')); const cur = currencyOf(c);
+  const b = z.object({ mints: z.array(base58).min(1).max(MAX_MINTS_PER_CHECK) }).parse(await c.req.json());
+  const view = await walletView(c.env, a, cur); const existing = await loadChecks(c.env, a).catch(() => new Map()); const s = services(c.env);
+  const results: { mint: string; outcome: 'checked' | 'cached' | 'not_eligible'; reason?: string }[] = [];
+  const todo: { mint: string; amount: bigint }[] = [];
+  for (const mint of [...new Set(b.mints)]) {
+    const h = view.holdings.find(x => x.mint === mint);
+    if (!h) { results.push({ mint, outcome: 'not_eligible', reason: 'This token is not in the wallet right now.' }); continue; }
+    if (mint === MAINNET.usdc.mint) { results.push({ mint, outcome: 'not_eligible', reason: 'USDC needs no conversion.' }); continue; }
+    if (mint === MAINNET.earnUsdcFToken) { results.push({ mint, outcome: 'not_eligible', reason: 'This is an Earn deposit. Withdraw it on the Earn page.' }); continue; }
+    if (h.status === 'unpriced') { results.push({ mint, outcome: 'not_eligible', reason: 'There is no price for this token, so a conversion value cannot be shown.' }); continue; }
+    const amount = BigInt(h.balanceBase); const ex = existing.get(mint);
+    if (ex && ex.balanceBase === amount) { results.push({ mint, outcome: 'cached' }); continue; }
+    todo.push({ mint, amount });
+  }
+  await Promise.all(todo.map(async ({ mint, amount }) => {
+    try { const q = await s.jup.build({ inputMint: mint, outputMint: MAINNET.usdc.mint, amount, taker: a, slippageBps: 50 }); await saveCheck(c.env, a, mint, amount, { out: BigInt(q.otherAmountThreshold) }); }
+    catch (e) { await saveCheck(c.env, a, mint, amount, { kind: classifyQuoteError(e), detail: (e as Error).message }); }
+    results.push({ mint, outcome: 'checked' });
+  }));
+  invalidateWallet(a); const fresh = await walletView(c.env, a, cur); c.header('cache-control', 'no-store');
+  return c.json({ results, view: { ...fresh, attribution: COINGECKO_ATTRIBUTION } }); });
 
 // ---- auth ----
 app.post('/v1/auth/challenge', async c => { await limited(c, 'auth', 20); const b = z.object({ address: base58 }).parse(await c.req.json()); return c.json(await createChallenge(c.env, c.req.raw, b.address)); });
@@ -106,10 +134,10 @@ app.put('/v1/bills/:id/allocations', async c => { const p = await requireAuth(c.
 app.get('/v1/bills/:id/allocations', async c => { const p = await requireAuth(c.env, c.req.raw); const own = await c.env.DB.prepare('SELECT id FROM bills WHERE id=? AND user_id=?').bind(c.req.param('id'), p.id).first(); if (!own) throw new HttpError(404, 'NOT_FOUND', 'Bill not found.');
   const r = await c.env.DB.prepare('SELECT mint, amount_base, note FROM bill_allocations WHERE bill_id=?').bind(c.req.param('id')).all(); return c.json({ items: r.results }); });
 
-async function planFor(env: Env, p: Principal, currency: string) {
+async function planFor(env: Env, p: Principal, currency: string, since = 0) {
   const s = services(env);
   const rows = (await env.DB.prepare('SELECT * FROM bills WHERE user_id=? AND archived_at IS NULL').bind(p.id).all<any>()).results;
-  const views = await Promise.all(p.addresses.slice(0, 3).map(a => walletView(env, a, currency)));
+  const views = await Promise.all(p.addresses.slice(0, 3).map(a => walletView(env, a, currency, since)));
   const fx = await s.cg.fiatPerUsd(currency);
   let accessible: bigint | null = null;
   if (views.length && fx.data) accessible = views.reduce((a, v) => a + BigInt(v.summary.accessibleFiatMinor ?? '0'), 0n);
@@ -157,8 +185,8 @@ async function planFor(env: Env, p: Principal, currency: string) {
     accessibleFiatMinor: accessible?.toString() ?? null, timeline30: timeline, upcoming30Minor: billFxFailures.length ? null : upcoming30?.toString() ?? null, views, fx: fx.data ? { rate: `${fx.data.rate.v}e-${fx.data.rate.s}`, updatedAt: fx.data.updatedAt } : null,
     pendingIncome: pending, earnPositions: earn.filter(Boolean), note: 'Pending invoices and Earn positions are shown separately and never increase spendable balance.', attribution: COINGECKO_ATTRIBUTION };
 }
-app.get('/v1/plan/coverage', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'plan', 30); return c.json(await planFor(c.env, p, currencyOf(c))); });
-app.get('/v1/home', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'plan', 30); const pl = await planFor(c.env, p, currencyOf(c)); const notes = await c.env.DB.prepare('SELECT id, kind, title, body, created_at, read_at FROM notification_events WHERE user_id=? ORDER BY created_at DESC LIMIT 10').bind(p.id).all(); return c.json({ ...pl, notifications: notes.results }); });
+app.get('/v1/plan/coverage', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'plan', 30); return c.json(await planFor(c.env, p, currencyOf(c), sinceOf(c))); });
+app.get('/v1/home', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'plan', 30); const pl = await planFor(c.env, p, currencyOf(c), sinceOf(c)); const notes = await c.env.DB.prepare('SELECT id, kind, title, body, created_at, read_at FROM notification_events WHERE user_id=? ORDER BY created_at DESC LIMIT 10').bind(p.id).all(); return c.json({ ...pl, notifications: notes.results }); });
 app.get('/v1/notifications', async c => { const p = await requireAuth(c.env, c.req.raw); const r = await c.env.DB.prepare('SELECT * FROM notification_events WHERE user_id=? ORDER BY created_at DESC LIMIT 50').bind(p.id).all(); return c.json({ notifications: r.results }); });
 
 // ---- Get Paid: invoices ----
@@ -224,6 +252,10 @@ app.get('/v1/transactions/:id', async c => { await limited(c, 'tx', 120); const 
   return c.json({ id: a.id, kind: a.kind, state: a.state, signature: a.signature, explorer: a.signature ? MAINNET.explorer(a.signature) : null, reason: a.exception_reason, expiresAt: a.expires_at,
     receipt: rc ? { commitment: rc.commitment, slot: rc.slot, blockTime: rc.block_time, feeLamports: rc.fee_lamports, recipientDeltaBase: rc.recipient_delta_base, assetDeltaBase: rc.asset_delta_base, shareDeltaBase: rc.share_delta_base, network: MAINNET.network } : null,
     meaning: { simulated: 'Prepared and simulated. No funds moved; this is not a receipt.', submitted: 'Submitted to the network; verifying. Refresh status instead of paying again.', confirmed: 'Verified on mainnet by RPC.', finalized: 'Verified and finalized on mainnet.', failed: 'Did not execute; the network may still have charged a fee.', expired: 'Expired before landing.', exception: 'Landed but did not match the agreed terms; investigate.' }[a.state as string] }); });
+app.get('/v1/activity/export', async c => { const p = await requireAuth(c.env, c.req.raw); await limited(c, 'export', 20);
+  const { csv, rows } = await buildStatement(c.env, p, { from: c.req.query('from'), to: c.req.query('to'), kind: c.req.query('kind'), status: c.req.query('status') });
+  await audit(c.env, p.id, 'statement.export', undefined, { rows, from: c.req.query('from') ?? null, to: c.req.query('to') ?? null });
+  return c.body(csv, 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="tally-statement-${(c.req.query('from') ?? 'start')}_${(c.req.query('to') ?? 'today')}.csv"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-tally-rows': String(rows) }); });
 app.get('/v1/activity', async c => { const p = await requireAuth(c.env, c.req.raw); if (!p.addresses.length) return c.json({ items: [] });
   const ph = p.addresses.map(() => '?').join(',');
   const r = await c.env.DB.prepare(`SELECT a.id, a.kind, a.state, a.signature, a.created_at, a.exception_reason, i.title AS invoice_title, rc.commitment, rc.fee_lamports, rc.recipient_delta_base, rc.asset_delta_base, rc.share_delta_base FROM payment_attempts a LEFT JOIN invoices i ON i.id=a.invoice_id LEFT JOIN transaction_receipts rc ON rc.signature=a.signature WHERE a.payer IN (${ph}) OR i.user_id=? ORDER BY a.created_at DESC LIMIT 100`).bind(...p.addresses, p.id).all<any>();

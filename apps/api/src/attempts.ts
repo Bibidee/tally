@@ -1,3 +1,4 @@
+import { invalidateWallet } from './walletcache';
 import { VersionedTransaction, VersionedMessage, PublicKey } from '@solana/web3.js';
 import bs58 from 'bs58';
 import { MAINNET, MAX_PAYMENT_USDC_BASE, QUOTE_TTL_SECONDS } from '@tally/contracts';
@@ -78,7 +79,7 @@ export async function createEarnIntent(env: Env, a: { action: 'deposit' | 'withd
     notice: 'Earn rates are variable and not guaranteed. Withdrawal availability depends on protocol liquidity. Not insured savings.' };
 }
 
-interface AttemptRow { id: string; kind: 'payment' | 'earn_deposit' | 'earn_withdraw'; invoice_id: string | null; payer: string; spec_json: string; message_b64: string; blockhash: string; last_valid_block_height: number; state: string; signature: string | null; expires_at: string }
+interface AttemptRow { id: string; kind: 'payment' | 'earn_deposit' | 'earn_withdraw'; invoice_id: string | null; payer: string; spec_json: string; message_b64: string; blockhash: string; last_valid_block_height: number; state: string; signature: string | null; expires_at: string; created_at: string }
 
 /** Accept a signed transaction. Validates the exact signed bytes against the reviewed intent before ANY broadcast. */
 export async function submitSigned(env: Env, a: { intentId: string; signedTransaction: string; principalAddresses: string[] }) {
@@ -108,8 +109,13 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
   // The wallet changed the message (guard assertions / priority settings only; everything else was rejected above). What will actually be
   // broadcast is therefore NOT what was simulated at review time: simulate the exact signed bytes again and refuse on any failure.
   if (!exact) {
-    const re = await rpc.simulateSerializedRetrying(a.signedTransaction, [att.payer]).catch(() => null);
-    if (!re || re.value.err) { await audit(env, att.payer, 'submit.resim_failed', att.id, { err: re ? JSON.stringify(re.value.err).slice(0, 120) : 'rpc' }); throw new HttpError(422, 'RESIMULATION_FAILED', 'Your wallet modified the transaction and the modified version does not simulate successfully. Nothing was sent; request a new quote and approve again.'); }
+    // Same bytes, same parameters; only more patience for a node that has not yet seen the blockhash (production: one BlockhashNotFound 32 s after review, the known provider-lag class).
+    const re = await rpc.simulateSerializedRetrying(a.signedTransaction, [att.payer], { attempts: 5, delayMs: 600 }).catch(() => null);
+    if (!re || re.value.err) {
+      const lag = !!re && re.value.err === 'BlockhashNotFound';
+      await audit(env, att.payer, 'submit.resim_failed', att.id, { err: re ? JSON.stringify(re.value.err).slice(0, 120) : 'rpc', kind: att.kind, ageSec: Math.round((Date.now() - Date.parse(att.created_at)) / 1000), lag });
+      if (lag) throw new HttpError(422, 'NETWORK_LAG', 'The network was slow to recognise this quote, so it was not sent and nothing was charged. Get a fresh quote and approve again.');
+      throw new HttpError(422, 'RESIMULATION_FAILED', 'Your wallet modified the transaction and the modified version does not simulate successfully. Nothing was sent; request a new quote and approve again.'); }
     await audit(env, att.payer, 'submit.resimulated', att.id, { units: re.value.unitsConsumed ?? null });
   }
   // payer must have signed these exact bytes (Ed25519), as the only required signer
@@ -247,7 +253,9 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
         .bind(att.signature, att.id, att.kind, out.state, out.slot, out.blockTime, String(out.feeLamports), out.assetDelta.toString(), out.shareDelta.toString(), nowIso()),
     ]);
   }
-  return env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(att.id).first<AttemptRow>();
+  const done = await env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(att.id).first<AttemptRow>();
+  if (done && (done.state === 'confirmed' || done.state === 'finalized')) { invalidateWallet(done.payer); try { const r = JSON.parse(done.spec_json)?.recipient; if (typeof r === 'string') invalidateWallet(r); } catch { /* spec is opaque here */ } }
+  return done;
 }
 
 /** Plain-language messages for validator refusals. Nothing is broadcast when one of these is raised. */

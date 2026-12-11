@@ -271,5 +271,150 @@
       "deposit": 101827,
       "withdrawal": 66377
     }
+  },
+  "additionalPair": {
+    "note": "Second Earn cycle (production retest): 0.5 USDC deposit and a 0.25 USDC PARTIAL withdrawal, both finalized, independently re-read from RPC (scripts/verify-mainnet-earn.mjs). The first deposit attempt in this cycle (attempt LmIllYOAp9) was refused before broadcast by the re-simulation guard (BlockhashNotFound) and nothing was sent; a fresh quote then succeeded.",
+    "deposit": {
+      "kind": "mainnet-earn-verification",
+      "actionKind": "earn_deposit",
+      "signature": "3kBeQxmPsNjmUGVi7vLZFAP9Lysf7GV97NGfUDuaH9LtmnH3C3G2M773vf5ytRijZU19XKxSBm8ytR4HxutbY6TQ",
+      "verifiedAt": "2026-12-11T21:06:27.262Z",
+      "source": "Helius getTransaction at finalized commitment (independent of TALLY's database)",
+      "slot": 480341529,
+      "blockTime": "2026-12-11T20:46:39.000Z",
+      "confirmationStatus": "finalized",
+      "err": null,
+      "feeLamports": "80000",
+      "computeUnitsConsumed": 56331,
+      "payer": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+      "payerUsdcDeltaBase": "-500000",
+      "payerShareDeltas": [
+        {
+          "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+          "deltaBase": "466059",
+          "decimals": 6
+        }
+      ],
+      "payerPostBalancesBase": [
+        {
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "amountBase": "3401397"
+        },
+        {
+          "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+          "amountBase": "466059"
+        }
+      ],
+      "allTokenDeltas": [
+        {
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+          "decimals": 6,
+          "deltaBase": "-500000"
+        },
+        {
+          "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+          "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+          "decimals": 6,
+          "deltaBase": "466059"
+        },
+        {
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "owner": "7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z",
+          "decimals": 6,
+          "deltaBase": "500000"
+        }
+      ],
+      "lendProgramInvoked": true,
+      "instructionPrograms": [
+        "ComputeBudget111111111111111111111111111111",
+        "ComputeBudget111111111111111111111111111111",
+        "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9"
+      ],
+      "swapPresent": false,
+      "walletGuardInstructions": [],
+      "instructionCount": 3
+    },
+    "partialWithdrawal": {
+      "kind": "mainnet-earn-verification",
+      "actionKind": "earn_withdraw",
+      "signature": "3sHgWYdiCoKh37vSX4hVxwBJAHGkR3crJ8PCSj3eT4CWAsHFpAB4AeWedA2m2tY9tNBKvBK5qT5oF7pe8dZ4nMaA",
+      "verifiedAt": "2026-12-11T21:06:27.791Z",
+      "source": "Helius getTransaction at finalized commitment (independent of TALLY's database)",
+      "slot": 480341853,
+      "blockTime": "2026-12-11T20:47:48.000Z",
+      "confirmationStatus": "finalized",
+      "err": null,
+      "feeLamports": "80000",
+      "computeUnitsConsumed": 55667,
+      "payer": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+      "payerUsdcDeltaBase": "250000",
+      "payerShareDeltas": [
+        {
+          "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+          "deltaBase": "-233031",
+          "decimals": 6
+        }
+      ],
+      "payerPostBalancesBase": [
+        {
+          "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+          "amountBase": "233028"
+        },
+        {
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "amountBase": "3651397"
+        }
+      ],
+      "allTokenDeltas": [
+        {
+          "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+          "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+          "decimals": 6,
+          "deltaBase": "-233031"
+        },
+        {
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+          "decimals": 6,
+          "deltaBase": "250000"
+        },
+        {
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "owner": "7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z",
+          "decimals": 6,
+          "deltaBase": "-250000"
+        }
+      ],
+      "lendProgramInvoked": true,
+      "instructionPrograms": [
+        "ComputeBudget111111111111111111111111111111",
+        "ComputeBudget111111111111111111111111111111",
+        "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9"
+      ],
+      "swapPresent": false,
+      "walletGuardInstructions": [],
+      "instructionCount": 3
+    },
+    "reconciliation": {
+      "depositedUsdcBase": "500000",
+      "sharesMintedBase": "466059",
+      "withdrawnUsdcBase": "250000",
+      "sharesRedeemedBase": "233031",
+      "sharesRemainingAfterWithdrawal": "233028",
+      "sharesCheck": "466059 - 233031 = 233028 (matches the wallet post-balance in the withdrawal transaction)",
+      "redeemableNow": {
+        "shares": "233028",
+        "underlyingAssetsBase": "249998",
+        "source": "GET /v1/earn/positions at 2026-12-11T21:17:41Z (Jupiter Lend position read), cross-checks 0.5 - 0.25 less rounding",
+        "note": "The remaining position redeems to 249998 base units (0.249998 USDC): 2 base units under 0.25, the same rounding seen in the first full withdrawal"
+      },
+      "networkFeeLamportsTotal": "160000",
+      "onChainComputeUnits": {
+        "deposit": 56331,
+        "withdrawal": 55667
+      },
+      "walletGuards": "none were added by the wallet in either transaction (3 instructions each)"
+    }
   }
 }

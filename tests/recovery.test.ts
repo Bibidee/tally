@@ -18,7 +18,7 @@ import { reconcileOpenWork, scanInvoiceReference, recoverOrphanReservations } fr
 type H = Awaited<ReturnType<typeof createHarness>>;
 const USDC = new PublicKey(MAINNET.usdc.mint); const BH = '11111111111111111111111111111111'; const REQ = 1_000_000n; const LV = 1_000;
 const ata = (o: PublicKey) => getAssociatedTokenAddressSync(USDC, o, true);
-const node = { failStatus: false, failTx: false, statusSeq: [] as { st: any; delay: number }[], sim: 'ok' as 'ok' | 'fail', simCalls: 0, height: 100, sent: [] as string[], mode: 'ok' as 'ok' | 'reject' | 'hang', statuses: new Map<string, any>(), txs: new Map<string, any>(), refSigs: [] as any[] };
+const node = { failStatus: false, failTx: false, statusSeq: [] as { st: any; delay: number }[], sim: 'ok' as 'ok' | 'fail' | 'lag', simCalls: 0, height: 100, sent: [] as string[], mode: 'ok' as 'ok' | 'reject' | 'hang', statuses: new Map<string, any>(), txs: new Map<string, any>(), refSigs: [] as any[] };
 let server: Server; let h: H; let n = 0;
 
 beforeAll(async () => {
@@ -26,7 +26,7 @@ beforeAll(async () => {
     const chunks: Buffer[] = []; for await (const c of rq) chunks.push(c as Buffer); const j = JSON.parse(Buffer.concat(chunks).toString());
     const reply = (result: unknown, error?: unknown) => { rs.setHeader('content-type', 'application/json'); rs.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, ...(error ? { error } : { result }) })); };
     switch (j.method) {
-      case 'simulateTransaction': node.simCalls++; return reply({ context: { slot: 1 }, value: { err: node.sim === 'fail' ? { InstructionError: [1, { Custom: 6001 }] } : null, logs: [], unitsConsumed: 1234 } });
+      case 'simulateTransaction': node.simCalls++; return reply({ context: { slot: 1 }, value: { err: node.sim === 'fail' ? { InstructionError: [1, { Custom: 6001 }] } : node.sim === 'lag' ? 'BlockhashNotFound' : null, logs: [], unitsConsumed: 1234 } });
       case 'getBlockHeight': return reply(node.height);
       case 'getMultipleAccounts': return reply({ value: (j.params[0] as string[]).map(() => null) });
       case 'sendTransaction':
@@ -180,6 +180,11 @@ describe('wallet-modified transactions', () => {
     const r = await submit(a); expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('RESIMULATION_FAILED');
     expect(node.sent).toHaveLength(0); expect(await invRow(i.id)).toMatchObject({ state: 'quoted', r: null });
   });
+  it('a re-simulation that only ever answers BlockhashNotFound (provider lag) is refused as NETWORK_LAG after patient retries; nothing reserved or sent', async () => {
+    const i = await mkInvoice(); const a = await modified(i, guard()); node.sim = 'lag';
+    const r = await submit(a); expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('NETWORK_LAG');
+    expect(node.simCalls).toBe(5); expect(node.sent).toHaveLength(0); expect(await invRow(i.id)).toMatchObject({ state: 'quoted', r: null });
+  }, 20_000);
   it('guards appended AFTER the settlement transfer (as mobile wallets do) are accepted, re-simulated, and broadcast', async () => {
     const i = await mkInvoice(); const a = await modified(i, () => [], BH, p => [guard()(p)[0]]);
     const r = await submit(a); expect(r.status).toBe(200); expect(node.simCalls).toBe(1); expect(node.sent).toHaveLength(1);

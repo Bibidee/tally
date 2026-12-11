@@ -47,6 +47,7 @@ These create unsigned, simulated intents only. Nothing is signed or sent.
 Only when you decide. Use a funded, eligible wallet and a small amount (for example 1 USDC to a wallet you control).
 1. Create a request, pay it from a different wallet, sign in the wallet.
 2. Record the Solscan signature and the page's receipt (commitment `confirmed`, then `finalized`).
+3. **Phantom warning:** submit Phantom's dApp review form as the project team using the pack in `docs/PHANTOM_REVIEW.md` (needs your contact details; cannot be done on your behalf), and capture the exact wording and time of any new warning.
 3. Add the signature to `evidence/` and `docs/EVIDENCE.md` as level D. **Done for one direct 0.1 USDC payment** (`evidence/mainnet-payment-verification.json`, run `scripts/verify-mainnet-payment.mjs` for any signature). Done for a 0.1 USDC Earn deposit and full withdrawal (`evidence/mainnet-earn-verification.json`, `scripts/verify-mainnet-earn.mjs`). Done for a SOL-funded swap payment (`evidence/mainnet-swap-payment-verification.json`, `scripts/verify-mainnet-swap-payment.mjs`). Still open for swaps funded by other tokens; until each settles, the documentation must keep saying it is unverified on mainnet.
 
 ## 5. Eligibility and compliance (your call)

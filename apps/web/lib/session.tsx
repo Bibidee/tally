@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useWallets, useSignTransaction } from '@privy-io/react-auth/solana';
-import { api, ApiError } from './api';
+import { api, apiBlob, ApiError } from './api';
 import { b64ToBytes, bytesToB64 } from './format';
 import { pickSigningWallet, SignerError } from './wallet';
 
@@ -11,12 +11,14 @@ interface Ctx {
   currency: string; setCurrency: (c: string) => void;
   login: (returnTo?: string) => void; logout: () => Promise<void>;
   call: <T = any>(path: string, opts?: { method?: string; body?: unknown }) => Promise<T>;
+  /** Authenticated file download (for example the CSV statement): returns the bytes as a Blob. */
+  download: (path: string) => Promise<Blob>;
   /** Sign a server-prepared transaction with the user's wallet and submit the SIGNED bytes for validation + broadcast. */
   signAndSubmit: (intentId: string, unsignedB64: string) => Promise<{ id: string; state: string; signature: string | null }>;
   exportWallet?: undefined;
 }
 const stub: Ctx = { ready: true, authenticated: false, email: null, addresses: [], address: null, setAddress() {}, currency: 'usd', setCurrency() {}, login() {}, async logout() {},
-  async call() { throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to continue.'); }, async signAndSubmit() { throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to continue.'); } };
+  async call() { throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to continue.'); }, async download() { throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to continue.'); }, async signAndSubmit() { throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to continue.'); } };
 const S = createContext<Ctx>(stub);
 export const useSession = () => useContext(S);
 
@@ -58,7 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [wallets, address, signTransaction]);
 
   const email = (user?.email?.address as string | undefined) ?? null;
-  const value = useMemo<Ctx>(() => ({ ready, authenticated, email, addresses, address, setAddress, currency, setCurrency, login, logout, call, signAndSubmit }),
-    [ready, authenticated, email, addresses, address, setAddress, currency, setCurrency, login, logout, call, signAndSubmit]);
+  const download = useCallback(async (path: string) => apiBlob(path, authenticated ? await token() : null), [authenticated, token]);
+  const value = useMemo<Ctx>(() => ({ ready, authenticated, email, addresses, address, setAddress, currency, setCurrency, login, logout, call, download, signAndSubmit }),
+    [ready, authenticated, email, addresses, address, setAddress, currency, setCurrency, login, logout, call, download, signAndSubmit]);
   return <S.Provider value={value}>{children}</S.Provider>;
 }

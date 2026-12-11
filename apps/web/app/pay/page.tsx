@@ -16,7 +16,8 @@ function Inner() {
     const q = h.quotedMicroUsd === null ? null : BigInt(h.quotedMicroUsd); const ref = h.referenceMicroUsd === null ? null : BigInt(h.referenceMicroUsd);
     let cls: [string, string];
     if (!need) cls = ['', 'n/a']; else if (h.symbol === 'USDC' || h.status === 'direct_usdc' || h.status === 'direct') cls = BigInt(h.balanceBase) >= need ? ['ok', 'Pay directly'] : ['bad', 'Not enough'];
-    else if (q === null) cls = ref !== null && ref >= needMicro ? ['warn', 'Reference only, no live quote'] : ['bad', 'Not enough'];
+    else if (h.status === 'earn_position') cls = ['', 'In Earn, not spendable'];
+    else if (q === null) cls = ref !== null && ref >= needMicro ? ['warn', 'Market price only, not checked for conversion'] : ['bad', 'Not enough'];
     else cls = q >= needMicro ? ['ok', 'Can fund (indicative)'] : ['bad', 'Not enough after slippage'];
     return { h, cls };
   }).filter((x: any) => need === null || x.cls[0] !== 'bad' || true);

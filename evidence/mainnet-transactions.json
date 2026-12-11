@@ -51,13 +51,34 @@
       "usdc": "wallet +99998, shares -93211 (0 left)",
       "feeLamports": "80000",
       "detail": "evidence/mainnet-earn-verification.json"
+    },
+    {
+      "n": 5,
+      "kind": "Earn deposit (0.5 USDC)",
+      "signature": "3kBeQxmPsNjmUGVi7vLZFAP9Lysf7GV97NGfUDuaH9LtmnH3C3G2M773vf5ytRijZU19XKxSBm8ytR4HxutbY6TQ",
+      "slot": 480341529,
+      "finalized": true,
+      "err": null,
+      "usdc": "wallet -500000, shares +466059",
+      "feeLamports": "80000",
+      "detail": "evidence/mainnet-earn-verification.json (additionalPair)"
+    },
+    {
+      "n": 6,
+      "kind": "Earn PARTIAL withdrawal (0.25 USDC)",
+      "signature": "3sHgWYdiCoKh37vSX4hVxwBJAHGkR3crJ8PCSj3eT4CWAsHFpAB4AeWedA2m2tY9tNBKvBK5qT5oF7pe8dZ4nMaA",
+      "slot": 480341853,
+      "finalized": true,
+      "err": null,
+      "usdc": "wallet +250000 exactly, shares -233031; 233028 shares (249998 base units) remain deposited",
+      "feeLamports": "80000",
+      "detail": "evidence/mainnet-earn-verification.json (additionalPair)"
     }
   ],
   "recipientBalanceAfterBothPaymentsBase": "200000",
   "recipientBalanceNote": "0.20 USDC = the direct 0.1 USDC payment plus the SOL-funded 0.1 USDC payment",
   "notVerified": [
-    "partial Earn withdrawal",
-    "swap payments from tokens other than SOL",
+    "swap payments funded by tokens other than SOL",
     "wallets and amounts beyond these transactions"
   ]
 }

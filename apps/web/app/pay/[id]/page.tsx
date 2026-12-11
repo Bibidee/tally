@@ -1,7 +1,7 @@
 'use client';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, markSettled } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, baseToFull, fiat, microUsdToDisplay, short } from '@/lib/format';
 import { Banner, Spinner, TokenIcon, errMsg, useLoad } from '@/components/ui';
@@ -23,7 +23,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   useEffect(() => () => { if (poll.current) clearInterval(poll.current); }, []);
 
   const watch = useCallback((txId: string) => {
-    const tick = async () => { try { const t = await api(`/v1/transactions/${txId}`); setTx(t); if (['confirmed', 'finalized', 'failed', 'expired', 'exception'].includes(t.state)) { if (poll.current) clearInterval(poll.current); inv.reload(); } } catch { /* keep polling */ } };
+    const tick = async () => { try { const t = await api(`/v1/transactions/${txId}`); setTx(t); if (['confirmed', 'finalized', 'failed', 'expired', 'exception'].includes(t.state)) { if (poll.current) clearInterval(poll.current); if (['confirmed', 'finalized'].includes(t.state)) markSettled(); inv.reload(); } } catch { /* keep polling */ } };
     tick(); if (poll.current) clearInterval(poll.current); poll.current = setInterval(tick, 3000);
   }, [inv]);
 
@@ -57,6 +57,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
     LIGHTHOUSE_UNKNOWN: { text: 'Your wallet added a check we do not recognise, so it was not sent. Get a fresh quote and approve again.', action: 'quote' },
     LIGHTHOUSE_PRIVILEGE: { text: 'Your wallet added a check asking for extra permissions, so it was not sent and you were not charged. Get a fresh quote.', action: 'quote' },
     PROGRAM_NOT_ALLOWED: { text: 'The transaction included an action we did not prepare, so it was not sent. Get a fresh quote.', action: 'quote' },
+    NETWORK_LAG: { text: 'The network was slow to recognise this quote, so it was not sent and nothing was charged. Get a fresh quote and approve again.', action: 'quote' },
     RESIMULATION_FAILED: { text: 'Your wallet modified the transaction and it no longer simulates, so it was not sent. Get a fresh quote and approve again.', action: 'quote' },
     EFFECTS_MISMATCH: { text: 'The prepared payment did not pass our safety check, so it was not offered for signing. Try again or use another asset.', action: 'quote' }, SELF_PAYMENT: { text: 'You are the recipient of this request.' },
   };

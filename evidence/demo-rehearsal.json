@@ -1,6 +1,6 @@
 {
   "kind": "demo-rehearsal",
-  "at": "2026-12-11T20:46:17.498Z",
+  "at": "2026-12-11T21:18:34.182Z",
   "note": "Read-only against production. Levels: A offline, B mainnet read/simulation, C fork, D mainnet settlement.",
   "claims": [
     {
@@ -18,9 +18,9 @@
       "claim": "Reference value (CoinGecko) is shown next to accessible value (live Jupiter quotes) with provenance",
       "ok": true,
       "proof": {
-        "referenceTotalMicroUsd": "4355128",
-        "accessibleMicroUsd": "3901397",
-        "naiveSpotMicroUsd": "4355128",
+        "referenceTotalMicroUsd": "4349255",
+        "accessibleMicroUsd": "3651397",
+        "naiveSpotMicroUsd": "4349255",
         "completeness": "partial",
         "provenance": [
           "helius",
@@ -49,9 +49,9 @@
           "symbol"
         ],
         "price": {
-          "usd": "56010898437220070000e-18",
-          "updatedAt": "2026-12-11T20:46:11.000Z",
-          "change24hPct": -5.048864624523848
+          "usd": "56515344739837950000e-18",
+          "updatedAt": "2026-12-11T21:18:28.000Z",
+          "change24hPct": -3.847291272903117
         }
       }
     },
@@ -61,7 +61,7 @@
       "ok": true,
       "proof": {
         "onChainVerified": true,
-        "totalRateBps": 322
+        "totalRateBps": 317
       }
     },
     {
@@ -128,6 +128,19 @@
         "solInputLamports": "1809844",
         "networkFeeLamports": "11677",
         "source": "evidence/mainnet-swap-payment-verification.json (independent RPC read)"
+      }
+    },
+    {
+      "level": "D",
+      "claim": "A 0.5 USDC Earn deposit and a 0.25 USDC PARTIAL withdrawal prepared by TALLY settled on Solana mainnet and finalized; the withdrawal returned exactly 0.25 USDC and the rest stayed deposited",
+      "ok": true,
+      "proof": {
+        "depositSignature": "3kBeQxmPsNjmUGVi7vLZFAP9Lysf7GV97NGfUDuaH9LtmnH3C3G2M773vf5ytRijZU19XKxSBm8ytR4HxutbY6TQ",
+        "withdrawalSignature": "3sHgWYdiCoKh37vSX4hVxwBJAHGkR3crJ8PCSj3eT4CWAsHFpAB4AeWedA2m2tY9tNBKvBK5qT5oF7pe8dZ4nMaA",
+        "usdcReturnedBase": "250000",
+        "sharesRemaining": "233028",
+        "redeemableBase": "249998",
+        "source": "evidence/mainnet-earn-verification.json (independent RPC read)"
       }
     }
   ]
