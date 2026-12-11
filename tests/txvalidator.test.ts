@@ -1,4 +1,5 @@
 import { lendIx } from './helpers/lend';
+import * as LH from './helpers/lighthouse';
 import { describe, it, expect } from 'vitest';
 import {
   Keypair, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction, ComputeBudgetProgram,
@@ -171,7 +172,7 @@ describe('signed message must match the reviewed message', () => {
     await expect(checkSignedMatchesReview({ reviewedMessageB64: b64(m), signedTxB64: signed(evil), tables: [], validate })).rejects.toThrow(/MESSAGE_SUBSTITUTED/);
   });
   it('wallet-injected Lighthouse assertion is tolerated but re-validated', async () => {
-    const m = build(reviewedIxs); const lh = new TransactionInstruction({ programId: new PublicKey(LIGHTHOUSE_PROGRAM), keys: [], data: Buffer.alloc(1) });
+    const m = build(reviewedIxs); const lh = LH.assertAccountInfoLamports(payer.publicKey);
     const wallet = build([...reviewedIxs.slice(0, -1), lh, transfer()].filter(Boolean) as TransactionInstruction[]);
     // transfer must remain last after injection → place assertion before it
     const r = await checkSignedMatchesReview({ reviewedMessageB64: b64(m), signedTxB64: signed(wallet), tables: [], validate });
@@ -235,62 +236,100 @@ describe('reconciliation: a signature alone is not a receipt', () => {
   });
 });
 
-describe('wallet guard assertions: position relative to the settlement transfer', () => {
+describe('wallet guard assertions: Lighthouse validated by discriminator, accounts and privileges', () => {
   const W = { allowWalletInjected: true };
-  const guardIx = (over: { signer?: boolean; writable?: boolean; size?: number } = {}) => new TransactionInstruction({ programId: new PublicKey(LIGHTHOUSE_PROGRAM), data: Buffer.alloc(over.size ?? 8, 1),
-    keys: [{ pubkey: over.signer || over.writable ? payer.publicKey : Keypair.generate().publicKey, isSigner: !!over.signer, isWritable: !!over.writable }] });
   const direct = () => [createRecipientAta(), transfer()];
   const run = (ixs: TransactionInstruction[], spec: PaymentIntentSpec, o: { allowWalletInjected?: boolean } = W) => code(() => validatePaymentMessage(msg(ixs), spec, o));
+  const FT = '9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D'; const owner = payer.publicKey;
+  const eSpec = (action: 'deposit' | 'withdraw', extra: object = {}) => ({ owner: owner.toBase58(), action, asset: MAINNET.usdc.mint, fToken: FT, amountBase: 1_000_000n, ...extra });
+  const runEarn = (ixs: TransactionInstruction[], spec: ReturnType<typeof eSpec>, o: { allowWalletInjected?: boolean } = W) => code(() => validateEarnMessage(msg(ixs), spec, o));
+  // what a real wallet adds: balance assertions on the payer (signer+writable tx-wide) and on token accounts the transaction already writes
+  const walletGuards = () => [LH.assertAccountInfoLamports(payer.publicKey), LH.assertTokenAccount(ata(payer.publicKey, USDC)), LH.assertTokenAccount(ata(recipient.publicKey, USDC))];
 
-  it('accepts read-only guards prepended, appended, or both, for a direct USDC payment with a new recipient token account', () => {
-    expect(run([guardIx(), ...direct()], specDirect)).toBe('NO_ERROR');
-    expect(run([...direct(), guardIx()], specDirect)).toBe('NO_ERROR');
-    expect(run([guardIx(), ...direct(), guardIx(), guardIx()], specDirect)).toBe('NO_ERROR');
+  it('direct USDC with a new recipient token account: guards on the payer and token accounts, prepended, appended and both', () => {
+    for (const g of walletGuards()) {
+      expect(run([g, ...direct()], specDirect)).toBe('NO_ERROR'); expect(run([...direct(), g], specDirect)).toBe('NO_ERROR'); expect(run([g, ...direct(), g], specDirect)).toBe('NO_ERROR');
+    }
+    expect(run([...walletGuards(), ...direct(), ...walletGuards()], specDirect)).toBe('NO_ERROR');
   });
-  it('accepts appended guards on swap-and-settlement and on the SOL wrap path', () => {
-    expect(run([...swapIxs(), guardIx()], specSwap)).toBe('NO_ERROR');
-    expect(run([guardIx(), ...swapIxs(), guardIx()], specSwap)).toBe('NO_ERROR');
+  it('swap-and-settlement and the SOL wrap path accept the same guards', () => {
+    expect(run([...swapIxs(), ...walletGuards()], specSwap)).toBe('NO_ERROR'); expect(run([LH.assertAccountInfoLamports(payer.publicKey), ...swapIxs(), LH.assertTokenAccount(ata(payer.publicKey, USDC))], specSwap)).toBe('NO_ERROR');
     const w = ata(payer.publicKey, WSOL);
     const sol = [createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, w, payer.publicKey, WSOL), SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: w, lamports: 10_000_000n }), createSyncNativeInstruction(w),
-      createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, ata(payer.publicKey, USDC), payer.publicKey, USDC), jupSwap(), createCloseAccountInstruction(w, payer.publicKey, payer.publicKey), createRecipientAta(), transfer(), guardIx()];
-    expect(run(sol, specSol)).toBe('NO_ERROR');
+      createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, ata(payer.publicKey, USDC), payer.publicKey, USDC), jupSwap(), createCloseAccountInstruction(w, payer.publicKey, payer.publicKey), createRecipientAta(), transfer()];
+    expect(run([LH.assertAccountInfoLamports(payer.publicKey), ...sol, LH.assertTokenAccount(w)], specSol)).toBe('NO_ERROR');
   });
-  it('guards are never accepted before signing (reviewed message path)', () => {
-    expect(run([...direct(), guardIx()], specDirect, {})).toBe('PROGRAM_NOT_ALLOWED');
-  });
-  it('refuses unsafe trailing guards: signer, writable, oversized, too many', () => {
-    expect(run([...direct(), guardIx({ signer: true })], specDirect)).toBe('LIGHTHOUSE_SHAPE');
-    expect(run([...direct(), guardIx({ writable: true })], specDirect)).toBe('LIGHTHOUSE_SHAPE');
-    expect(run([...direct(), guardIx({ size: 2_000 })], specDirect)).toBe('LIGHTHOUSE_SHAPE');
-    expect(run([...direct(), ...Array.from({ length: 9 }, () => guardIx())], specDirect)).toBe('LIGHTHOUSE_SHAPE');
-  });
-  it('refuses every non-guard instruction after the settlement, even between guards', () => {
-    const second = transfer({ amount: 1n }); const attackerAta = createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, ata(attacker.publicKey, USDC), attacker.publicKey, USDC);
-    const cases: [string, TransactionInstruction[]][] = [
-      ['second transfer after settlement', [...direct(), second]],
-      ['drain transfer to attacker after settlement', [...direct(), guardIx(), transfer({ dest: ata(attacker.publicKey, USDC), amount: 5n })]],
-      ['SOL transfer after settlement', [...direct(), SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: attacker.publicKey, lamports: 1n })]],
-      ['approve delegate after settlement', [...direct(), createApproveInstruction(ata(payer.publicKey, USDC), attacker.publicKey, payer.publicKey, 10n ** 9n)]],
-      ['set authority after settlement', [...direct(), createSetAuthorityInstruction(ata(payer.publicKey, USDC), payer.publicKey, AuthorityType.AccountOwner, attacker.publicKey)]],
-      ['unreviewed ATA creation after settlement', [...direct(), attackerAta]],
-      ['unknown program after settlement', [...direct(), new TransactionInstruction({ programId: Keypair.generate().publicKey, data: Buffer.from([9]), keys: [] })]],
-      ['swap after settlement', [...swapIxs(), jupSwap()]],
-      ['compute budget after settlement', [...direct(), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 })]],
+  it('Earn deposit, partial withdrawal and full redemption accept wallet guards before and after the lending instruction', () => {
+    const fAta = ata(owner, new PublicKey(FT)); const usdcAta = ata(owner, USDC); const guards = [LH.assertAccountInfoLamports(owner), LH.assertTokenAccount(usdcAta), LH.assertTokenAccount(fAta), LH.assertMintAccount(USDC)];
+    const flows: [string, TransactionInstruction, ReturnType<typeof eSpec>][] = [
+      ['deposit', lendIx('deposit', { owner, arg: 100_000n }), eSpec('deposit', { amountBase: 100_000n })],
+      ['partial withdrawal', lendIx('withdraw', { owner, arg: 250_000n }), eSpec('withdraw', { amountBase: 250_000n })],
+      ['full redemption', lendIx('redeem', { owner, arg: 777_777n }), { ...eSpec('withdraw'), shares: 777_777n } as any],
     ];
-    for (const [name, ixs] of cases) {
-      const spec = name.startsWith('swap') ? specSwap : specDirect; const r = run(ixs, spec); expect(r, name).not.toBe('NO_ERROR');
+    for (const [name, l, spec] of flows) {
+      const core = [createAssociatedTokenAccountIdempotentInstruction(owner, fAta, owner, new PublicKey(FT)), l];
+      expect(runEarn([...core], spec), name).toBe('NO_ERROR');
+      expect(runEarn([...guards, ...core], spec), `${name} prepended`).toBe('NO_ERROR'); expect(runEarn([...core, ...guards], spec), `${name} appended`).toBe('NO_ERROR'); expect(runEarn([guards[0]!, ...core, ...guards.slice(1)], spec), `${name} both`).toBe('NO_ERROR');
+      expect(runEarn([...core, LH.memoryWrite(owner, Keypair.generate().publicKey, owner)], spec), `${name} memory write`).toBe('LIGHTHOUSE_MUTATION');
+      expect(runEarn([...core, ...guards], spec, {}), `${name} guards before signing`).toBe('PROGRAM_NOT_ALLOWED');
     }
-    expect(run([...direct(), second], specDirect)).toMatch(/TRANSFER_ORDER|TRANSFER_COUNT/);
   });
-  it('a transfer that is followed by a non-guard instruction is refused as TRANSFER_ORDER (guards do not mask it)', () => {
-    expect(run([createRecipientAta(), transfer(), guardIx(), createCloseAccountInstruction(ata(payer.publicKey, WSOL), payer.publicKey, payer.publicKey)], specDirect)).toBe('TRANSFER_ORDER');
+  it('every Assert* discriminator is accepted with its exact account count; wrong counts are refused', () => {
+    const t = ata(payer.publicKey, USDC); const one = [2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17]; const mk = (d: number, keys: PublicKey[]) => new TransactionInstruction({ programId: new PublicKey(LIGHTHOUSE_PROGRAM), data: Buffer.from([d, 0, 0, 0]), keys: keys.map(pubkey => ({ pubkey, isSigner: false, isWritable: false })) });
+    for (const d of one) { expect(run([...direct(), mk(d, [t])], specDirect), `disc ${d}`).toBe('NO_ERROR'); expect(run([...direct(), mk(d, [t, t])], specDirect), `disc ${d} 2 accounts`).toBe('LIGHTHOUSE_SHAPE'); }
+    expect(run([...direct(), mk(4, [t, payer.publicKey])], specDirect)).toBe('NO_ERROR'); expect(run([...direct(), mk(4, [t])], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+    expect(run([...direct(), mk(15, [])], specDirect)).toBe('NO_ERROR'); expect(run([...direct(), mk(16, [t, t])], specDirect)).toBe('NO_ERROR'); expect(run([...direct(), mk(15, [t])], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+    expect(run([...direct(), LH.assertAccountDelta(t, ata(recipient.publicKey, USDC))], specDirect)).toBe('NO_ERROR'); expect(run([...direct(), LH.assertSysvarClock()], specDirect)).toBe('NO_ERROR');
   });
-  it('signed-vs-reviewed: appended guards keep the core digest; a trailing transfer changes it (MESSAGE_SUBSTITUTED)', async () => {
+  it('state-mutating Lighthouse instructions are refused wherever they sit (memory write / close), and unknown discriminators too', () => {
+    const mem = Keypair.generate().publicKey;
+    for (const bad of [LH.memoryWrite(payer.publicKey, mem, payer.publicKey), LH.memoryClose(payer.publicKey, mem)]) {
+      expect(run([bad, ...direct()], specDirect)).toBe('LIGHTHOUSE_MUTATION'); expect(run([...direct(), bad], specDirect)).toBe('LIGHTHOUSE_MUTATION'); expect(run([...swapIxs(), bad], specSwap)).toBe('LIGHTHOUSE_MUTATION');
+    }
+    expect(run([...direct(), LH.unknownLighthouse(ata(payer.publicKey, USDC))], specDirect)).toBe('LIGHTHOUSE_UNKNOWN');
+  });
+  it('privilege escalation is refused: a guard may not introduce a new signer or writable account', async () => {
+    const stranger = Keypair.generate().publicKey;
+    // an assertion cannot make an unrelated account writable... but one that the reviewed transaction does not write would be exactly that
+    const makeWritable = (k: PublicKey) => ({ ...LH.assertAccountInfoLamports(k), keys: [{ pubkey: k, isSigner: false, isWritable: true }] }) as TransactionInstruction;
+    const makeSigner = (k: PublicKey) => ({ ...LH.assertAccountInfoLamports(k), keys: [{ pubkey: k, isSigner: true, isWritable: false }] }) as TransactionInstruction;
+    expect(run([...direct(), makeWritable(stranger)], specDirect)).toBe('LIGHTHOUSE_PRIVILEGE');
+    // Roles are transaction-wide: a guard that makes a reviewed-read-only account (the mint) writable also changes the core instruction's own
+    // account flags, so the signed message no longer matches the reviewed one.
+    const mk = (ixs: TransactionInstruction[]) => new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: BH, instructions: ixs }).compileToV0Message();
+    const sign = (ixs: TransactionInstruction[]) => { const t = new VersionedTransaction(mk(ixs)); t.sign([payer]); return Buffer.from(t.serialize()).toString('base64'); };
+    await expect(checkSignedMatchesReview({ reviewedMessageB64: Buffer.from(mk(direct()).serialize()).toString('base64'), signedTxB64: sign([...direct(), makeWritable(USDC)]), tables: [], validate: m => { validatePaymentMessage(m, specDirect, W); } })).rejects.toMatchObject({ code: 'MESSAGE_SUBSTITUTED' });
+    expect(run([...direct(), makeSigner(stranger)], specDirect)).toMatch(/LIGHTHOUSE_PRIVILEGE|SIGNERS/);
+    expect(runEarn([lendIx('deposit', { owner, arg: 1n }), makeWritable(stranger)], eSpec('deposit', { amountBase: 1n }))).toBe('LIGHTHOUSE_PRIVILEGE');
+  });
+  it('size and count bounds still apply', () => {
+    const big = new TransactionInstruction({ programId: new PublicKey(LIGHTHOUSE_PROGRAM), data: Buffer.alloc(2_000, 5), keys: [{ pubkey: ata(payer.publicKey, USDC), isSigner: false, isWritable: false }] });
+    expect(run([...direct(), big], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+    expect(run([...direct(), ...Array.from({ length: 9 }, () => LH.assertAccountInfoLamports(payer.publicKey))], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+  });
+  it('guards are never accepted before signing (reviewed message path)', () => { expect(run([...direct(), LH.assertAccountInfoLamports(payer.publicKey)], specDirect, {})).toBe('PROGRAM_NOT_ALLOWED'); });
+  it('every non-guard instruction after the settlement is refused, even between guards', () => {
+    const attackerAta = createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, ata(attacker.publicKey, USDC), attacker.publicKey, USDC); const g = LH.assertAccountInfoLamports(payer.publicKey);
+    const cases: [string, TransactionInstruction[]][] = [
+      ['second transfer', [...direct(), transfer({ amount: 1n })]],
+      ['drain transfer between guards', [...direct(), g, transfer({ dest: ata(attacker.publicKey, USDC), amount: 5n }), g]],
+      ['SOL transfer', [...direct(), g, SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: attacker.publicKey, lamports: 1n })]],
+      ['approve delegate', [...direct(), createApproveInstruction(ata(payer.publicKey, USDC), attacker.publicKey, payer.publicKey, 10n ** 9n)]],
+      ['set authority', [...direct(), createSetAuthorityInstruction(ata(payer.publicKey, USDC), payer.publicKey, AuthorityType.AccountOwner, attacker.publicKey)]],
+      ['unreviewed ATA', [...direct(), attackerAta]],
+      ['unknown program', [...direct(), new TransactionInstruction({ programId: Keypair.generate().publicKey, data: Buffer.from([9]), keys: [] })]],
+      ['compute budget', [...direct(), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 })]],
+    ];
+    for (const [name, ixs] of cases) expect(run(ixs, specDirect), name).not.toBe('NO_ERROR');
+    expect(run([...direct(), g, createCloseAccountInstruction(ata(payer.publicKey, WSOL), payer.publicKey, payer.publicKey)], specDirect)).toBe('TRANSFER_ORDER');
+    expect(run([...swapIxs(), jupSwap()], specSwap)).not.toBe('NO_ERROR');
+  });
+  it('signed-vs-reviewed: guards keep the core digest; an extra transfer changes it (MESSAGE_SUBSTITUTED)', async () => {
     const reviewedIxs = direct(); const mk = (ixs: TransactionInstruction[]) => new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: BH, instructions: ixs }).compileToV0Message();
     const reviewed = Buffer.from(mk(reviewedIxs).serialize()).toString('base64');
     const signedOf = (ixs: TransactionInstruction[]) => { const t = new VersionedTransaction(mk(ixs)); t.sign([payer]); return Buffer.from(t.serialize()).toString('base64'); };
     const validate = (m: ReturnType<typeof decode>) => { validatePaymentMessage(m, specDirect, W); };
-    const ok = await checkSignedMatchesReview({ reviewedMessageB64: reviewed, signedTxB64: signedOf([...reviewedIxs, guardIx()]), tables: [], validate });
+    const ok = await checkSignedMatchesReview({ reviewedMessageB64: reviewed, signedTxB64: signedOf([LH.assertAccountInfoLamports(payer.publicKey), ...reviewedIxs, ...walletGuards()]), tables: [], validate });
     expect(ok.exact).toBe(false);
     await expect(checkSignedMatchesReview({ reviewedMessageB64: reviewed, signedTxB64: signedOf([...reviewedIxs, transfer({ dest: ata(attacker.publicKey, USDC), amount: 5n })]), tables: [], validate })).rejects.toMatchObject({ code: 'MESSAGE_SUBSTITUTED' });
   });

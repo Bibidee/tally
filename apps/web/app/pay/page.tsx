@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, microUsdToDisplay, parseUnits } from '@/lib/format';
-import { Avatar, Banner, NextUp, SignInGate, Spinner, useLoad } from '@/components/ui';
+import { TokenIcon, Banner, NextUp, SignInGate, Spinner, useLoad } from '@/components/ui';
 
 /** Amount-first: which of MY assets could fund this payment, honestly ranked by what Jupiter would actually deliver. */
 function Inner() {
@@ -15,7 +15,7 @@ function Inner() {
   const rows = (data?.holdings ?? []).map((h: any) => {
     const q = h.quotedMicroUsd === null ? null : BigInt(h.quotedMicroUsd); const ref = h.referenceMicroUsd === null ? null : BigInt(h.referenceMicroUsd);
     let cls: [string, string];
-    if (!need) cls = ['', 'n/a']; else if (h.symbol === 'USDC' || h.status === 'direct') cls = BigInt(h.balanceBase) >= need ? ['ok', 'Pay directly'] : ['bad', 'Not enough'];
+    if (!need) cls = ['', 'n/a']; else if (h.symbol === 'USDC' || h.status === 'direct_usdc' || h.status === 'direct') cls = BigInt(h.balanceBase) >= need ? ['ok', 'Pay directly'] : ['bad', 'Not enough'];
     else if (q === null) cls = ref !== null && ref >= needMicro ? ['warn', 'Reference only, no live quote'] : ['bad', 'Not enough'];
     else cls = q >= needMicro ? ['ok', 'Can fund (indicative)'] : ['bad', 'Not enough after slippage'];
     return { h, cls };
@@ -31,7 +31,7 @@ function Inner() {
       <Banner kind={fundable ? 'ok' : 'warn'}>{fundable ? `${fundable} of your assets can cover ${amt} USDC.` : `None of your quoted assets clearly cover ${amt} USDC right now.`}</Banner>
       <div className="assets">{rows.map(({ h, cls }: any) => { const q = h.quotedMicroUsd === null ? null : Number(h.quotedMicroUsd); const pct = q === null || !needMicro ? 0 : Math.max(2, Math.min(100, Math.round((q / Number(needMicro)) * 100)));
         return (<article className={`asset ${cls[0]}`} key={h.mint}>
-          <div className="a-top"><Avatar sym={h.symbol} /><div className="a-id"><strong>{h.symbol}</strong><span className="small muted">{cls[0] === 'ok' ? 'Can cover this payment' : cls[0] === 'warn' ? 'Not confirmed by a live quote' : 'Cannot cover this payment'}</span></div>
+          <div className="a-top"><TokenIcon symbol={h.symbol} imageUrl={h.imageUrl} /><div className="a-id"><strong>{h.symbol}</strong><span className="small muted">{cls[0] === 'ok' ? 'Can cover this payment' : cls[0] === 'warn' ? 'Not confirmed by a live quote' : 'Cannot cover this payment'}</span></div>
             <div className="a-bal"><span className="small muted">Balance</span><b>{baseToDisplay(h.balanceBase, h.decimals)}</b></div><span className={`badge withdot ${cls[0]}`}>{cls[1]}</span></div>
           <div className="a-vals"><div><span className="small muted">Accessible</span><b>{h.quotedMicroUsd === null ? 'n/a' : microUsdToDisplay(h.quotedMicroUsd)}</b></div><div><span className="small muted">Needed</span><b>{amt || '0'} USDC</b></div>
             <div className="a-meter"><div className="track"><i style={{ width: `${pct}%` }} className={pct >= 100 ? 'full' : pct >= 60 ? 'mid' : 'low'} /></div><span className="small muted">{q === null ? 'No live quote' : `Covers ${pct}% of the amount`}</span></div></div>

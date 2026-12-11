@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
-import { Banner, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Banner, Spinner, TokenIcon, errMsg, useLoad } from '@/components/ui';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const MEANING: Record<string, string> = { pending: 'Awaiting payment', quoted: 'Awaiting payment', submitted: 'Submitted, verifying on mainnet', confirmed: 'Paid, confirmed on mainnet', finalized: 'Paid, finalized on mainnet', expired: 'Expired', cancelled: 'Cancelled', exception: 'Needs attention', failed: 'Did not execute' };
@@ -51,7 +51,10 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
     TRANSFER_ORDER: { text: 'Your wallet changed the transaction in a way we cannot verify, so it was not sent and you were not charged. Get a fresh quote and approve again.', action: 'quote' },
     MESSAGE_SUBSTITUTED: { text: 'The signed transaction differed from the one you reviewed, so it was not sent. Get a fresh quote and review it again.', action: 'quote' },
     BLOCKHASH_CHANGED: { text: 'Your wallet refreshed the transaction timing, so a fresh review is needed. Nothing was sent.', action: 'quote' },
-    LIGHTHOUSE_SHAPE: { text: 'Your wallet added a check we cannot accept, so it was not sent and you were not charged. Get a fresh quote or try another wallet.', action: 'quote' },
+    LIGHTHOUSE_SHAPE: { text: 'Your wallet added a check we could not verify, so it was not sent and you were not charged. Get a fresh quote and approve again.', action: 'quote' },
+    LIGHTHOUSE_MUTATION: { text: 'Your wallet added a step that writes data on-chain, so it was not sent and you were not charged. Get a fresh quote, or try another wallet.', action: 'quote' },
+    LIGHTHOUSE_UNKNOWN: { text: 'Your wallet added a check we do not recognise, so it was not sent. Get a fresh quote and approve again.', action: 'quote' },
+    LIGHTHOUSE_PRIVILEGE: { text: 'Your wallet added a check asking for extra permissions, so it was not sent and you were not charged. Get a fresh quote.', action: 'quote' },
     PROGRAM_NOT_ALLOWED: { text: 'The transaction included an action we did not prepare, so it was not sent. Get a fresh quote.', action: 'quote' },
     RESIMULATION_FAILED: { text: 'Your wallet modified the transaction and it no longer simulates, so it was not sent. Get a fresh quote and approve again.', action: 'quote' },
     EFFECTS_MISMATCH: { text: 'The prepared payment did not pass our safety check, so it was not offered for signing. Try again or use another asset.', action: 'quote' }, SELF_PAYMENT: { text: 'You are the recipient of this request.' },
@@ -66,7 +69,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   if (inv.err || !i) return <><h1>Payment request</h1><Banner kind="bad">{inv.err ?? 'Payment request not found.'}</Banner></>;
   const settled = ['confirmed', 'finalized'].includes(i.state); const open = ['pending', 'quoted'].includes(i.state);
   const need = i.usdcBase ?? i.terms?.indicativeUsdcBase;
-  const options: any[] = [{ mint: USDC, symbol: 'USDC', decimals: 6, balanceBase: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.balanceBase ?? '0' }, ...(wal.data?.holdings ?? []).filter((h: any) => h.mint !== USDC && h.status === 'quoted')];
+  const options: any[] = [{ mint: USDC, symbol: 'USDC', decimals: 6, imageUrl: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.imageUrl ?? null, balanceBase: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.balanceBase ?? '0' }, ...(wal.data?.holdings ?? []).filter((h: any) => h.mint !== USDC && h.status === 'quoted')];
   const d = quote?.disclosure;
   return (<>
     <h1>{i.title}</h1>
@@ -87,13 +90,13 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
         : !s.address ? <Spinner label="Preparing your wallet" /> : tx ? null : (
         <div className="card"><h2 style={{ marginTop: 0 }}>Pay with</h2>{wal.loading && !wal.data && <Spinner label="Reading your balances" />}
           <fieldset style={{ border: 0, padding: 0 }}><legend className="sr" style={{ position: 'absolute', left: -999 }}>Asset to pay with</legend>
-            {options.map(o => <label key={o.mint} style={{ display: 'flex', gap: '.6rem', alignItems: 'center', fontWeight: 500 }}><input type="radio" name="asset" style={{ width: 20, minHeight: 20 }} checked={mint === o.mint} onChange={() => { setMint(o.mint); setQuote(null); }} /> <span><strong>{o.symbol}</strong> · balance {baseToDisplay(o.balanceBase, o.decimals)}{o.quotedMicroUsd ? ` (≈ ${microUsdToDisplay(o.quotedMicroUsd)} accessible)` : ''}</span></label>)}</fieldset>
+            {options.map(o => <label key={o.mint} style={{ display: 'flex', gap: '.6rem', alignItems: 'center', fontWeight: 500 }}><input type="radio" name="asset" style={{ width: 20, minHeight: 20 }} checked={mint === o.mint} onChange={() => { setMint(o.mint); setQuote(null); }} /> <TokenIcon symbol={o.symbol} imageUrl={o.imageUrl} size={28} /> <span><strong>{o.symbol}</strong> · balance {baseToDisplay(o.balanceBase, o.decimals)}{o.quotedMicroUsd ? ` (≈ ${microUsdToDisplay(o.quotedMicroUsd)} accessible)` : ''}</span></label>)}</fieldset>
           <div className="row actions" style={{ marginTop: '.6rem' }}><button className="btn secondary sm" onClick={checkAfford} disabled={affBusy}>{affBusy ? 'Checking live quotes…' : 'Check what can pay this exact amount'}</button></div>
           {affErr && <Banner kind="warn">{affErr}</Banner>}
           {aff && (<div className="afford" aria-live="polite"><p className="small"><strong>{aff.summary}</strong></p>
-            <ul className="small" style={{ paddingLeft: '1.1rem' }}>{aff.candidates.map((c: any) => (<li key={c.mint}><strong>{c.symbol}</strong>: {c.class === 'direct' ? 'pays directly, no conversion' : c.class === 'individually_fundable' ? `pay at most ${baseToDisplay(c.maxInputBase, c.decimals, 6)} ${c.symbol} (CoinGecko reference ${microUsdToDisplay(c.referenceCostMicroUsd)}, overhead ${microUsdToDisplay(c.overheadMicroUsd ?? '0')})` : c.class === 'insufficient' ? 'not enough on its own' : 'cannot be sized right now'}
+            <ul className="small" style={{ paddingLeft: '1.1rem' }}>{aff.candidates.map((c: any) => (<li key={c.mint} style={{ listStyle: 'none', marginLeft: '-1.1rem', display: 'flex', gap: '.5rem', alignItems: 'flex-start', marginBottom: '.35rem' }}><TokenIcon symbol={c.symbol} imageUrl={c.imageUrl} size={24} /><span><strong>{c.symbol}</strong>: {c.class === 'direct' ? 'pays directly, no conversion' : c.class === 'individually_fundable' ? `pay at most ${baseToDisplay(c.maxInputBase, c.decimals, 6)} ${c.symbol} (CoinGecko reference ${microUsdToDisplay(c.referenceCostMicroUsd)}, overhead ${microUsdToDisplay(c.overheadMicroUsd ?? '0')})` : c.class === 'insufficient' ? 'not enough on its own' : 'cannot be sized right now'}
               {c.afterPayment && <span className="muted"> · after paying you would have {microUsdToDisplay(c.afterPayment.accessibleMicroUsd)} against {microUsdToDisplay(c.afterPayment.upcomingCommitmentsMicroUsd)} of bills due in 30 days{c.afterPayment.commitmentsStillCovered ? '' : ' (would not cover them)'}</span>}
-              {(c.class === 'direct' || c.class === 'individually_fundable') && <> <button className="linklike" onClick={() => { setMint(c.mint); setQuote(null); }}>Use {c.symbol}</button></>}</li>))}</ul>
+              {(c.class === 'direct' || c.class === 'individually_fundable') && <> <button className="linklike" onClick={() => { setMint(c.mint); setQuote(null); }}>Use {c.symbol}</button></>}</span></li>))}</ul>
             <p className="hint">{aff.notes[0]}</p></div>)}
           <div className="row actions" style={{ marginTop: '.8rem' }}><button className="btn" onClick={getQuote} disabled={busy}>{busy && !quote ? 'Preparing…' : 'Review payment'}</button></div>
           {err && <Banner kind="bad">{err}</Banner>}{rec && <div className="recover"><span>{rec.text}</span>{rec.action === 'quote' && <button className="btn sm" onClick={getQuote} disabled={busy}>Get a fresh quote</button>}{rec.action === 'status' && <button className="btn sm" onClick={() => inv.reload()}>Check status</button>}{rec.action === 'asset' && <span className="small muted">Pick a different asset above.</span>}</div>}</div>)}

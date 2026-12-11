@@ -5,6 +5,7 @@ import { createTransferCheckedInstruction, createAssociatedTokenAccountIdempoten
 import bs58 from 'bs58';
 import { MAINNET } from '@tally/contracts';
 import { LIGHTHOUSE_PROGRAM } from '@tally/engine';
+import * as LH from './helpers/lighthouse';
 import { createHarness } from '../apps/api/dev/harness';
 import { reconcileAttempt } from '../apps/api/src/attempts';
 import { reconcileOpenWork, scanInvoiceReference, recoverOrphanReservations } from '../apps/api/src/reconcile';
@@ -166,7 +167,7 @@ describe('wallet-modified transactions', () => {
     const msg = new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(); const tx = new VersionedTransaction(msg); tx.sign([payer]);
     return { ...a, signed: Buffer.from(tx.serialize()).toString('base64') };
   }
-  const guard = (signer = false, writable = false) => (payer: Keypair) => [{ programId: new PublicKey(LIGHTHOUSE_PROGRAM), keys: [{ pubkey: signer || writable ? payer.publicKey : Keypair.generate().publicKey, isSigner: signer, isWritable: writable }], data: Buffer.from([1, 2, 3]) }];
+  const guard = () => (payer: Keypair) => [LH.assertAccountInfoLamports(payer.publicKey), LH.assertTokenAccount(ata(payer.publicKey))] as any[];
   it('read-only guard assertions are tolerated, the modified bytes are RE-SIMULATED before reservation and broadcast', async () => {
     const i = await mkInvoice(); const a = await modified(i, guard());
     const r = await submit(a); expect(r.status).toBe(200); expect(node.simCalls).toBe(1); expect(node.sent).toHaveLength(1);
@@ -190,7 +191,8 @@ describe('wallet-modified transactions', () => {
   it('a malicious instruction appended after the settlement is refused: nothing reserved, nothing broadcast, invoice stays payable', async () => {
     const trailing: [string, (p: Keypair) => any[]][] = [
       ['drain transfer', p => [createTransferCheckedInstruction(ata(p.publicKey), USDC, ata(Keypair.generate().publicKey), p.publicKey, 5n, 6)]],
-      ['writable guard', guard(false, true)], ['signer guard', guard(true, false)],
+      ['memory write', p => [LH.memoryWrite(p.publicKey, Keypair.generate().publicKey, p.publicKey)]], ['memory close', p => [LH.memoryClose(p.publicKey, Keypair.generate().publicKey)]],
+      ['writable guard on an unrelated account', p => [Object.assign(LH.assertAccountInfoLamports(Keypair.generate().publicKey), {})].map(x => { x.keys[0]!.isWritable = true; return x; })],
     ];
     for (const [name, mk] of trailing) {
       const i = await mkInvoice(); const a = await modified(i, () => [], BH, mk); const r = await submit(a);
@@ -202,11 +204,13 @@ describe('wallet-modified transactions', () => {
     const body = (await (await submit(bad)).json()) as any; expect(body.error.message).toMatch(/not sent/i); expect(body.error.message).toMatch(/Nothing was charged|Nothing was sent/); expect(body.error.message).not.toMatch(/^[A-Z_]+: /);
     const ok = await prepare(i); expect((await submit(ok)).status).toBe(200); expect(node.sent).toHaveLength(1);
   });
-  it('a guard instruction with a signer or writable account is refused (it could spend the payer\'s SOL)', async () => {
-    for (const [s, w] of [[true, false], [false, true]] as const) {
-      const i = await mkInvoice(); const a = await modified(i, guard(s, w)); const r = await submit(a);
-      expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('LIGHTHOUSE_SHAPE'); expect(node.sent).toHaveLength(0);
-    }
+  it('a guard that writes memory (the payer would be a signer and fund a writable account) is refused with LIGHTHOUSE_MUTATION', async () => {
+    const i = await mkInvoice(); const a = await modified(i, p => [LH.memoryWrite(p.publicKey, Keypair.generate().publicKey, p.publicKey)]); const r = await submit(a);
+    expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('LIGHTHOUSE_MUTATION'); expect(node.sent).toHaveLength(0);
+  });
+  it('realistic read-only wallet assertions on the payer and its token accounts (signer/writable tx-wide) are accepted and re-simulated', async () => {
+    const i = await mkInvoice(); const a = await modified(i, p => [LH.assertAccountInfoLamports(p.publicKey), LH.assertTokenAccount(ata(p.publicKey)), LH.assertTokenAccount(ata(i.recipient.publicKey))], BH, p => [LH.assertAccountInfoLamports(p.publicKey)]);
+    const r = await submit(a); expect(r.status).toBe(200); expect(node.simCalls).toBe(1); expect(node.sent).toHaveLength(1);
   });
   it('a different blockhash is refused (the reservation lifetime is bound to the reviewed blockhash)', async () => {
     const i = await mkInvoice(); const a = await modified(i, guard(), Keypair.generate().publicKey.toBase58());

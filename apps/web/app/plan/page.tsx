@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useSession } from '@/lib/session';
 import { CURRENCIES, fiat, parseMinor, parseUnits, baseToDisplay } from '@/lib/format';
-import { Empty, Banner, NextUp, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Empty, Banner, NextUp, SignInGate, Spinner, TokenIcon, errMsg, useLoad } from '@/components/ui';
 
 const TONE: Record<string, string> = { covered: 'ok', tight: 'warn', at_risk: 'bad', unknown: '', paid: '' };
 const LABEL: Record<string, string> = { covered: 'Covered', tight: 'Tight', at_risk: 'At risk', unknown: 'Unknown', paid: 'Paid' };
@@ -24,7 +24,8 @@ function Earmarks({ bill, holdings, onSaved }: { bill: any; holdings: any[]; onS
   if (!open) return <button className="btn sm secondary" onClick={show}>{BigInt(bill.earmarkedMinor ?? '0') > 0n ? 'Edit earmarks' : 'Earmark tokens'}</button>;
   return (<div className="earmarks" style={{ flexBasis: '100%', marginTop: '.5rem' }}>
     <p className="small muted">Set aside specific tokens for this bill. Only value that can actually be sold to USDC counts, each token counts once across all bills, and nothing is locked.</p>
-    {rows.map((r, i) => (<div className="row" key={i} style={{ gap: '.4rem', marginBottom: '.4rem' }}>
+    {rows.map((r, i) => (<div className="row" key={i} style={{ gap: '.4rem', marginBottom: '.4rem', alignItems: 'center' }}>
+      {by(r.mint) && <TokenIcon symbol={by(r.mint).symbol} imageUrl={by(r.mint).imageUrl} size={30} />}
       <select aria-label="Asset" value={r.mint} onChange={e => setRows(rows.map((x, j) => (j === i ? { ...x, mint: e.target.value } : x)))}><option value="">Asset…</option>{holdings.map(h => <option key={h.mint} value={h.mint}>{h.symbol} (hold {baseToDisplay(h.balanceBase, h.decimals, 4)})</option>)}</select>
       <input aria-label="Amount" inputMode="decimal" value={r.amount} onChange={e => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} placeholder="0.0" />
       <button className="btn sm secondary" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Remove row">✕</button></div>))}
@@ -41,7 +42,7 @@ function Inner() {
     try { await s.call('/v1/bills', { method: 'POST', body: { title: f.title.trim(), amountMinor: minor.toString(), currency: f.currency, dueDate: f.dueDate, priority: f.priority, recurrence: f.recurrence } }); setF({ ...f, title: '', amount: '' }); reload(); } catch (x) { setMsg(errMsg(x)); } }
   const act = async (id: string, kind: 'paid' | 'del', due?: string) => { try { await (kind === 'paid' ? s.call(`/v1/bills/${id}/paid`, { method: 'POST', body: { expectedDueDate: due } }) : s.call(`/v1/bills/${id}`, { method: 'DELETE' })); reload(); } catch (x) { setMsg(errMsg(x)); } };
   const p = data?.plan;
-  const holdings: any[] = Object.values(((data?.views ?? []) as any[]).flatMap(v => v.holdings as any[]).reduce((m: Record<string, any>, h: any) => { m[h.mint] = m[h.mint] ? { ...m[h.mint], balanceBase: (BigInt(m[h.mint].balanceBase) + BigInt(h.balanceBase)).toString() } : { mint: h.mint, symbol: h.symbol, decimals: h.decimals, balanceBase: h.balanceBase }; return m; }, {}));
+  const holdings: any[] = Object.values(((data?.views ?? []) as any[]).flatMap(v => v.holdings as any[]).reduce((m: Record<string, any>, h: any) => { m[h.mint] = m[h.mint] ? { ...m[h.mint], balanceBase: (BigInt(m[h.mint].balanceBase) + BigInt(h.balanceBase)).toString() } : { mint: h.mint, symbol: h.symbol, imageUrl: h.imageUrl ?? null, decimals: h.decimals, balanceBase: h.balanceBase }; return m; }, {}));
   return (<><h1>Plan</h1><p className="muted">Bills are served by due date, then priority, against money you can actually spend as USDC today. Pending invoices and Earn deposits are never counted.</p>
     {loading && !data && <Spinner label="Calculating coverage" />}{err && <Banner kind="bad">{err}</Banner>}
     {p && <><div className="card"><h2 style={{ marginTop: 0 }}>{p.headline}</h2>{p.dataKnown && <p className="small muted">Estimated spendable {fiat(data.accessibleFiatMinor, data.currency)} (each asset quoted on its own; not a guaranteed combined amount) · left after bills {fiat(p.availableAfterBillsMinor, data.currency)}</p>}

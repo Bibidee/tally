@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, parseUnits } from '@/lib/format';
-import { Banner, Confidence, NextUp, SignInGate, Spinner, errMsg, useLoad } from '@/components/ui';
+import { Banner, Confidence, NextUp, SignInGate, Spinner, TokenIcon, errMsg, useLoad } from '@/components/ui';
 
 const pct = (bps: number | null) => (bps === null ? 'n/a' : (bps / 100).toFixed(2) + '%');
 
@@ -33,7 +33,7 @@ function Inner() {
     {mk.data && <details className="card risks" open><summary><strong>Risks, plainly</strong><i aria-hidden>+</i></summary><ul>{mk.data.risk.map((r: string) => <li key={r}>{r}</li>)}</ul></details>}
     <div className="card"><div className="seg" role="group" aria-label="Action"><button type="button" className={action === 'deposit' ? 'on' : ''} onClick={() => { setAction('deposit'); setIntent(null); }} aria-pressed={action === 'deposit'}>Deposit</button><button type="button" className={action === 'withdraw' ? 'on' : ''} onClick={() => { setAction('withdraw'); setIntent(null); }} aria-pressed={action === 'withdraw'}>Withdraw</button></div>
       {stopped && <Banner kind="warn">{action === 'deposit' ? 'Deposits' : 'Withdrawals'} are paused right now. Other features are unaffected.</Banner>}
-      <label htmlFor="ea">Amount (USDC)</label><input id="ea" className="amountfield" inputMode="decimal" value={amt} disabled={full && action === 'withdraw'} onChange={e => { setAmt(e.target.value); setIntent(null); }} placeholder="10.00" />
+      <label htmlFor="ea" style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}><TokenIcon symbol="USDC" imageUrl={mk.data?.asset?.imageUrl ?? wal.data?.holdings?.find((h: any) => h.mint === mk.data?.asset?.mint)?.imageUrl} size={28} /> Amount (USDC)</label><input id="ea" className="amountfield" inputMode="decimal" value={amt} disabled={full && action === 'withdraw'} onChange={e => { setAmt(e.target.value); setIntent(null); }} placeholder="10.00" />
       <div className="hint">{action === 'deposit' ? `Wallet USDC: ${baseToDisplay(usdc, 6, 6)}` : `Redeemable: ${p ? baseToDisplay(p.underlyingAssets, 6, 6) : '0'}`}</div>
       {action === 'withdraw' && <label style={{ fontWeight: 500, display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={full} onChange={e => { setFull(e.target.checked); setIntent(null); }} /> Withdraw everything</label>}
       <div className="row actions" style={{ marginTop: '.7rem' }}><button className="btn" onClick={review} disabled={busy || !!stopped}>{busy && !intent ? 'Preparing…' : 'Review'}</button></div>

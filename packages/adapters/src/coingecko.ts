@@ -18,6 +18,7 @@ interface CacheEntry { at: number; value: unknown }
 export class CoinGeckoClient {
   private base: string; private f: typeof fetch; private cache = new Map<string, CacheEntry>(); private inflight = new Map<string, Promise<unknown>>();
   private priceTtl: number; private evTtl: number; private grace: number; private now: () => number;
+  private meta = new Map<string, { at: number; v: TokenMeta | null }>();
   private blockedUntil = 0; public stats = { calls: 0, cacheHits: 0, rateLimited: 0, errors: 0 };
   /** Test switch: proves the product visibly degrades without CoinGecko. */
   public disabled = false;
@@ -90,6 +91,31 @@ export class CoinGeckoClient {
 
   async supportedCurrencies(): Promise<Provided<string[]>> { return this.get<string[]>('/simple/supported_vs_currencies', 24 * 3600_000); }
 
+
+  /**
+   * Token name, symbol and logo by MINT ADDRESS (never by symbol). One batched call per 30 uncached mints; every mint is then served from the
+   * metadata cache for 24 h (1 h when CoinGecko has no usable image), and tokenEvidence() seeds the same cache from its token-info response,
+   * so a mint that already had its evidence fetched costs no extra call. Missing or unsafe image URLs are dropped (the UI falls back to initials).
+   */
+  async tokenMeta(mints: string[]): Promise<Provided<Map<string, TokenMeta>>> {
+    const out = new Map<string, TokenMeta>(); const t = this.now(); const want = [...new Set(mints)];
+    const missing = want.filter(m => { const e = this.meta.get(m); if (e && t - e.at < (e.v?.imageUrl ? META_TTL : META_NEG_TTL)) { if (e.v) out.set(m, e.v); return false; } return true; });
+    let prov = this.prov('/onchain/networks/solana/tokens/multi', 'cached', t);
+    for (let i = 0; i < missing.length && i < MAX_META_FETCH; i += 30) {
+      const batch = missing.slice(i, i + 30);
+      const r = await this.get<{ data?: { attributes?: Record<string, unknown> }[] }>(`/onchain/networks/solana/tokens/multi/${batch.join(',')}`, 0);
+      prov = r.provenance; if (!r.data) { for (const m of batch) { const e = this.meta.get(m); if (e?.v) out.set(m, e.v); } continue; }
+      const seen = new Set<string>();
+      for (const d of r.data.data ?? []) {
+        const a = d.attributes ?? {}; const mint = typeof a['address'] === 'string' ? (a['address'] as string) : ''; if (!batch.includes(mint)) continue; seen.add(mint);
+        const v: TokenMeta = { mint, name: str(a['name']), symbol: str(a['symbol']), imageUrl: safeImageUrl(a['image_url']) };
+        this.meta.set(mint, { at: t, v }); out.set(mint, v);
+      }
+      for (const m of batch) if (!seen.has(m)) this.meta.set(m, { at: t, v: null });
+    }
+    return { data: out, provenance: prov };
+  }
+
   /** Pool depth, volume, holders concentration, 7d range and token identity for ONE mint (≈4 calls, cached). */
   async tokenEvidence(mint: string): Promise<Provided<TokenEvidence>> {
     const id = `/onchain/networks/solana/tokens/${mint}`;
@@ -110,6 +136,8 @@ export class CoinGeckoClient {
       ev.name = ia.name; ev.symbol = ia.symbol; ev.decimals = ia.decimals; ev.gtScore = ia.gt_score ?? undefined; ev.isHoneypot = ia.is_honeypot;
       const t10 = Number(ia.holders?.distribution_percentage?.top_10); if (Number.isFinite(t10)) ev.top10HolderPct = t10;
       ev.holderCount = ia.holders?.count;
+      ev.imageUrl = safeImageUrl(ia.image_url ?? ia.image?.large ?? ia.image?.small);
+      this.meta.set(mint, { at: this.now(), v: { mint, name: str(ia.name), symbol: str(ia.symbol), imageUrl: ev.imageUrl } });
     }
     const list: number[][] = ohlcv.data?.data?.attributes?.ohlcv_list ?? [];
     if (list.length) {
@@ -132,10 +160,19 @@ export class CoinGeckoClient {
   }
 }
 
+export interface TokenMeta { mint: string; name?: string; symbol?: string; imageUrl?: string }
+const META_TTL = 24 * 3600_000; const META_NEG_TTL = 3600_000; const MAX_META_FETCH = 60;
+const str = (v: unknown) => (typeof v === 'string' && v.length <= 64 ? v : undefined);
+/** Only https images served from CoinGecko / GeckoTerminal CDNs; anything else (including 'missing.png') is dropped. */
+export function safeImageUrl(v: unknown): string | undefined {
+  if (typeof v !== 'string' || v.length > 300) return undefined;
+  try { const u = new URL(v); const h = u.hostname.toLowerCase(); if (u.protocol !== 'https:' || !(h === 'coingecko.com' || h.endsWith('.coingecko.com') || h === 'geckoterminal.com' || h.endsWith('.geckoterminal.com'))) return undefined; return u.toString(); } catch { return undefined; }
+}
+
 export interface TokenEvidence {
   mint: string; name?: string; symbol?: string; decimals?: number; gtScore?: number; isHoneypot?: string | boolean;
   poolLiquidityUsd?: number; topPoolLiquidityUsd?: number; poolCount?: number; volume24hUsd?: number; poolNames?: string[];
-  top10HolderPct?: number; holderCount?: number; rangeBps7d?: number;
+  top10HolderPct?: number; holderCount?: number; rangeBps7d?: number; imageUrl?: string;
 }
 
 const rank = (c: DataConfidence) => ({ live: 0, cached: 1, stale: 2, unavailable: 3 }[c]);

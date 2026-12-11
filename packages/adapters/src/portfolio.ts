@@ -1,6 +1,6 @@
 import { MAINNET, SOL_FEE_RESERVE_LAMPORTS, type Provenance } from '@tally/contracts';
 import { valueHolding, summarize, valueMicroUsd, parseDecimal, microUsdToFiatMinor, type Holding, type Decimal } from '@tally/engine';
-import { CoinGeckoClient, type TokenEvidence } from './coingecko';
+import { CoinGeckoClient, type TokenEvidence, type TokenMeta } from './coingecko';
 import { MainnetRpc } from './helius';
 import { JupiterClient } from './jupiter';
 
@@ -21,10 +21,11 @@ const DUST_USD_MICRO = 500_000n; // do not spend quote calls on < $0.50 position
 // quote budget per load: the Jupiter gateway is rate limited
 const MAX_QUOTED = 5; const MAX_EVIDENCE = 6;
 
-function serialiseHolding(h: ReturnType<typeof summarize>['holdings'][number], ev?: TokenEvidence) {
+function serialiseHolding(h: ReturnType<typeof summarize>['holdings'][number], ev?: TokenEvidence, meta?: TokenMeta) {
   const s = (b: bigint | null) => (b === null ? null : b.toString());
   return { mint: h.mint, symbol: h.symbol, decimals: h.decimals, balanceBase: h.balanceBase.toString(), referenceMicroUsd: s(h.referenceMicroUsd), quotedMicroUsd: s(h.quotedMicroUsd),
-    gapMicroUsd: s(h.gapMicroUsd), gapBps: h.gapBps, status: h.status, counted: h.counted, countedReason: h.countedReason, flags: h.flags, explanation: h.explanation, evidence: ev ?? null };
+    gapMicroUsd: s(h.gapMicroUsd), gapBps: h.gapBps, status: h.status, counted: h.counted, countedReason: h.countedReason, flags: h.flags, explanation: h.explanation, evidence: ev ?? null,
+    /** CoinGecko logo resolved by mint address; null when unavailable (the UI shows initials). */ imageUrl: meta?.imageUrl ?? ev?.imageUrl ?? null };
 }
 
 /** The CoinGecko-led analysis behind My Money. Works for any public address (read-only exploration). */
@@ -49,6 +50,8 @@ export async function analysePortfolio(d: PortfolioDeps, address: string, curren
   const evTargets = ranked.filter(r => r.a.mint !== MAINNET.usdc.mint && r.ref >= DUST_USD_MICRO).slice(0, MAX_EVIDENCE);
   const evs = await Promise.all(evTargets.map(async r => ({ mint: r.a.mint, r: await d.cg.tokenEvidence(r.a.mint) })));
   for (const { mint, r } of evs) { if (r.data) evidence.set(mint, r.data); prov.push(r.provenance); }
+  // logos by mint, in value order (cached 24 h; evidence responses above already seeded the cache for the top assets)
+  const metaR = await d.cg.tokenMeta(ranked.map(r => r.a.mint)); const metas = metaR.data ?? new Map<string, TokenMeta>(); prov.push(metaR.provenance);
   for (const r of ranked) if (r.a.mint !== MAINNET.usdc.mint && r.ref >= DUST_USD_MICRO && quoteTargets.size < MAX_QUOTED) quoteTargets.add(r.a.mint);
 
   const quotes = new Map<string, { out?: bigint; err?: string; skipped?: 'dust' | 'budget' }>();
@@ -62,7 +65,7 @@ export async function analysePortfolio(d: PortfolioDeps, address: string, curren
 
   for (const { a } of ranked) {
     const p = prices.data?.get(a.mint); const ev = evidence.get(a.mint); const q = quotes.get(a.mint);
-    holdings.push({ mint: a.mint, symbol: a.symbol ?? ev?.symbol ?? (a.mint === MAINNET.usdc.mint ? 'USDC' : a.mint.slice(0, 4) + '…'), decimals: a.decimals, balanceBase: a.amount,
+    holdings.push({ mint: a.mint, symbol: a.symbol ?? ev?.symbol ?? metas.get(a.mint)?.symbol ?? (a.mint === MAINNET.usdc.mint ? 'USDC' : a.mint.slice(0, 4) + '…'), decimals: a.decimals, balanceBase: a.amount,
       evidence: { priceUsd: p?.priceUsd, priceUpdatedAt: p?.updatedAt ?? undefined, change24hPct: p?.change24hPct, poolLiquidityUsd: ev?.poolLiquidityUsd, topPoolLiquidityUsd: ev?.topPoolLiquidityUsd, poolCount: ev?.poolCount,
         volume24hUsd: ev?.volume24hUsd, top10HolderPct: ev?.top10HolderPct, rangeBps7d: ev?.rangeBps7d },
       fullQuoteUsdcBase: q?.out, quoteError: q?.err, quoteSkipped: q?.skipped ?? (a.mint !== MAINNET.usdc.mint && !q ? 'dust' : undefined) });
@@ -77,7 +80,7 @@ export async function analysePortfolio(d: PortfolioDeps, address: string, curren
     summary: { referenceTotalMicroUsd: rest.referenceTotalMicroUsd.toString(), accessibleMicroUsd: rest.accessibleMicroUsd.toString(), directUsdcMicroUsd: rest.directUsdcMicroUsd.toString(), independentlyQuotedMicroUsd: rest.independentlyQuotedMicroUsd.toString(), unassessedReferenceMicroUsd: rest.unassessedReferenceMicroUsd.toString(), unassessedCount: rest.unassessedCount, completeness: rest.completeness, independentlyQuotedFiatMinor: toFiat(sum.independentlyQuotedMicroUsd), quoteGapMicroUsd: rest.quoteGapMicroUsd.toString(),
       unquotedReferenceMicroUsd: rest.unquotedReferenceMicroUsd.toString(), unpricedCount: rest.unpricedCount, feeReserveMicroUsd: rest.feeReserveMicroUsd.toString(),
       referenceTotalFiatMinor: toFiat(sum.referenceTotalMicroUsd), accessibleFiatMinor: toFiat(sum.accessibleMicroUsd), quoteGapFiatMinor: toFiat(sum.quoteGapMicroUsd) },
-    holdings: valued.map(v => serialiseHolding(v, evidence.get(v.mint))), restricted, solLamports: sol.toString(), feeReserveOk: sol >= SOL_FEE_RESERVE_LAMPORTS, provenance: prov,
+    holdings: valued.map(v => serialiseHolding(v, evidence.get(v.mint), metas.get(v.mint))), restricted, solLamports: sol.toString(), feeReserveOk: sol >= SOL_FEE_RESERVE_LAMPORTS, provenance: prov,
     naiveSpotMicroUsd: sum.referenceTotalMicroUsd.toString(),
   };
 }

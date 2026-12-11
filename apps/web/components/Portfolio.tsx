@@ -1,9 +1,9 @@
 'use client';
 import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
-import { Empty, NextUp, Sources } from './ui';
+import { Empty, NextUp, Sources, TokenIcon } from './ui';
+import { holdingStatus } from '@/lib/labels';
 
 const FLAG: Record<string, string> = { no_reference_price: 'No CoinGecko price', no_route: 'No swap route found', thin_liquidity: 'Thin liquidity', wide_quote_gap: 'Wide gap vs. market price', concentrated_holders: 'Concentrated holders', high_volatility: 'Volatile this week', stale_price: 'Price is stale', low_volume: 'Low trading volume' };
-const STATUS: Record<string, [string, string]> = { quoted: ['ok', 'Convertible'], direct: ['ok', 'Already USDC'], unquoted: ['warn', 'Reference only'], unpriced: ['bad', 'Unpriced'], dust: ['', 'Dust'] };
 
 export default function Portfolio({ v, cur }: { v: any; cur: string }) {
   const s = v.summary; const f = (minor: string | null) => (minor === null ? 'n/a' : fiat(minor, cur));
@@ -20,13 +20,13 @@ export default function Portfolio({ v, cur }: { v: any; cur: string }) {
     {!v.feeReserveOk && <div className="banner warn">This wallet holds less SOL than the network-fee reserve (0.005 SOL). Some payments may not be possible until it is topped up.</div>}
     <div className="assets" aria-label="Holdings with reference value, accessible value and risk">
       {v.holdings.length === 0 && <Empty icon="◎" title="No token balances yet" body="Send a little SOL or USDC to this wallet and it will show up here with its real, accessible value." />}
-      {v.holdings.map((h: any) => { const [k, l] = STATUS[h.status] ?? ['', h.status]; const ev = h.evidence;
+      {v.holdings.map((h: any) => { const [k, l] = holdingStatus(h.status); const ev = h.evidence;
         const ref = h.referenceMicroUsd === null ? null : Number(h.referenceMicroUsd); const q = h.quotedMicroUsd === null ? null : Number(h.quotedMicroUsd);
         const pct = ref && q !== null ? Math.max(2, Math.min(100, Math.round((q / ref) * 100))) : q === null ? 0 : 100;
-        const hue = [...String(h.symbol)].reduce((a, c) => a + c.charCodeAt(0), 0) % 5; const expl = Array.isArray(h.explanation) ? h.explanation : [h.explanation].filter(Boolean);
+        const expl = Array.isArray(h.explanation) ? h.explanation : [h.explanation].filter(Boolean);
         return (<article className={`asset ${k}`} key={h.mint}>
           <div className="a-top">
-            <span className={`avatar h${hue}`} aria-hidden>{String(h.symbol).slice(0, 2).toUpperCase()}</span>
+            <TokenIcon symbol={h.symbol} imageUrl={h.imageUrl} />
             <div className="a-id"><strong>{h.symbol}</strong><span className="mono small muted">{short(h.mint)}</span></div>
             <div className="a-bal"><span className="small muted">Balance</span><b>{baseToDisplay(h.balanceBase, h.decimals)}</b></div>
             <span className={`badge withdot ${k}`}>{l}</span>

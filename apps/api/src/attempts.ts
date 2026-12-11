@@ -250,18 +250,21 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
 
 /** Plain-language messages for validator refusals. Nothing is broadcast when one of these is raised. */
 const FRIENDLY: Record<string, string> = {
-  TRANSFER_ORDER: 'Your wallet added or reordered instructions in a way we cannot verify as safe, so the payment was not sent. Nothing was charged. Request a new quote and approve again.',
+  TRANSFER_ORDER: 'Your wallet added or reordered instructions in a way we cannot verify as safe, so it was not sent. Nothing was charged. Request a new quote and approve again.',
   MESSAGE_SUBSTITUTED: 'The transaction your wallet signed is different from the one you reviewed, so it was not sent. Nothing was charged. Request a new quote and review it again.',
   BLOCKHASH_CHANGED: 'Your wallet refreshed the transaction timing, so we need a fresh review. Nothing was sent or charged. Request a new quote and approve again.',
   BLOCKHASH: 'The transaction timing does not match this quote. Nothing was sent. Request a new quote.',
-  LIGHTHOUSE_SHAPE: 'Your wallet added a safety check that can change account data, so the payment was not sent. Nothing was charged. Try again, or use a different wallet.',
+  LIGHTHOUSE_SHAPE: 'Your wallet added a safety check in a format we could not verify, so it was not sent. Nothing was charged. Request a new quote and approve again.',
+  LIGHTHOUSE_MUTATION: 'Your wallet added a step that writes data on-chain and could move SOL, so it was not sent. Nothing was charged. Request a new quote and approve again, or use a different wallet.',
+  LIGHTHOUSE_UNKNOWN: 'Your wallet added a safety check we do not recognise, so it was not sent. Nothing was charged. Request a new quote and approve again.',
+  LIGHTHOUSE_PRIVILEGE: 'Your wallet added a check that would give an account extra permissions, so it was not sent. Nothing was charged. Request a new quote and approve again.',
   PROGRAM_NOT_ALLOWED: 'The transaction contains an action TALLY did not prepare, so it was not sent. Nothing was charged. Request a new quote and approve again.',
   TRANSFER_COUNT: 'The transaction contains more than one payment, so it was not sent. Nothing was charged.',
   TRANSFER_ACCOUNTS: 'The payment destination does not match this request, so it was not sent. Nothing was charged.',
   TRANSFER_AMOUNT: 'The payment amount does not match this request, so it was not sent. Nothing was charged.',
-  PRIORITY_FEE_TOO_HIGH: 'Your wallet set a network fee above our safety limit, so the payment was not sent. Nothing was charged. Request a new quote and approve again.',
+  PRIORITY_FEE_TOO_HIGH: 'Your wallet set a network fee above our safety limit, so it was not sent. Nothing was charged. Request a new quote and approve again.',
   SIGNERS: 'The transaction needs a signature we did not expect, so it was not sent. Nothing was charged.',
-  FEE_PAYER: 'The fee payer is not your connected wallet, so the payment was not sent. Nothing was charged.',
+  FEE_PAYER: 'The fee payer is not your connected wallet, so it was not sent. Nothing was charged.',
 };
 const friendly = (e: TxRejected) => FRIENDLY[e.code] ?? `This transaction did not pass our safety check, so it was not sent. Nothing was charged. Request a new quote and try again. (${e.code})`;
 const simulationHintText = (m: string) => (/insufficient|0x1\b|custom program error: 0x1/i.test(m) ? 'balance is too low to cover the amount and fees' : m.slice(0, 160));

@@ -32,6 +32,17 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   return { data, err, loading, reload: () => setN(x => x + 1) };
 }
 
+/**
+ * Token logo resolved by mint address (the URL comes from CoinGecko token info, resolved server-side by mint, never by symbol).
+ * Falls back to initials when the image is missing, invalid or fails to load.
+ */
+export function TokenIcon({ symbol, imageUrl, size = 46 }: { symbol: string; imageUrl?: string | null; size?: number }) {
+  const [failed, setFailed] = useState(false); const hue = [...String(symbol)].reduce((a, c) => a + c.charCodeAt(0), 0) % 5;
+  const ok = !!imageUrl && !failed && /^https:\/\//i.test(imageUrl);
+  const dim = { width: size, height: size, borderRadius: Math.round(size * 0.3), fontSize: size < 30 ? '.62rem' : undefined };
+  if (ok) return <span className="avatar tok" style={dim} aria-hidden><img src={imageUrl!} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></span>;
+  return <span className={`avatar h${hue}`} style={dim} aria-hidden>{String(symbol).slice(0, 2).toUpperCase()}</span>;
+}
 export const Avatar = ({ sym }: { sym: string }) => { const hue = [...String(sym)].reduce((a, c) => a + c.charCodeAt(0), 0) % 5; return <span className={`avatar h${hue}`} aria-hidden>{String(sym).slice(0, 2).toUpperCase()}</span>; };
 
 const SRC: Record<string, [string, string]> = { coingecko: ['CoinGecko', 'Prices, liquidity, holders'], jupiter: ['Jupiter', 'Live swap quotes'], helius: ['Helius', 'On-chain balances'] };

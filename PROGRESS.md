@@ -60,3 +60,9 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 * Quote expiry: the review card shows a live countdown, switches to "Get a fresh quote" when expired, and never opens the wallet with an expired quote.
 * Tests: offline 274 (new: prepended, appended and both-sides guards, direct USDC with new recipient token account, swap and SOL wrap paths, unsafe guards, malicious trailing instructions incl. drain transfer/approve/set-authority/unknown program, digest check, submit-route no-broadcast and invoice stays payable); live 10; Surfpool fork 7 (local fork, not mainnet).
 * Not exercised on-chain: real wallet-generated Lighthouse bytes (tests use synthetic read-only guard instructions of the same shape). First manual funded-wallet retest after deploy is the confirmation.
+
+## Lighthouse semantics, token logos, friendly labels (2026-12-11)
+* Production blocker: a 0.1 USDC Earn deposit failed with `LIGHTHOUSE_SHAPE` because the validator rejected any guard whose accounts show as signer/writable, but roles are transaction-wide. Guards are now validated by discriminator (2..17 read-only `Assert*`), exact account count, bounded size and privilege rule (no new signer/writable accounts); `MemoryWrite`/`MemoryClose`/unknown are refused. See `docs/SECURITY.md`.
+* Coverage: direct USDC, swap, SOL wrap, Earn deposit, partial withdrawal, full redemption, with fixtures laid out like lighthouse-sdk 3.0.0; submit-route tests confirm nothing is broadcast on refusal and the invoice stays payable.
+* Token logos from CoinGecko by mint address (batched, cached, https CoinGecko hosts only) on My Money, Explore, Pay, Plan, Earn; initials remain the fallback. Raw labels such as `direct_usdc` now read "Ready to spend", and raw exception codes on Activity are shown in plain language.
+* Offline tests: 289. Financial logic unchanged.

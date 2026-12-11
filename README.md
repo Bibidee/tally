@@ -106,7 +106,7 @@ flowchart LR
 
 | Suite | Result | What it proves |
 |---|---|---|
-| Offline (`npm test`) | 274 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
+| Offline (`npm test`) | 289 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
 | Live (`npm run test:live`) | 10 passing | Real providers, payment **simulated** against mainnet, nothing broadcast; level B |
 | Surfpool fork (`npm run test:fork`) | 7 passing, Surfpool 1.9.0 | Settlement on a **local fork of mainnet state**; not mainnet; level C |
 | Earn CPU probe | 7 passing | Measurement harness |

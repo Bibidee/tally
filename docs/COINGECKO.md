@@ -7,6 +7,7 @@
 | onchain pools: liquidity, 24h volume, pool count | thin-liquidity / low-volume flags, quote-gap context |
 | `tokens/{mint}/info`: top-10 holder %, gt_score | concentration risk flag |
 | onchain OHLCV (7d) | volatility flag and "why did it change" attribution |
+| `tokens/multi/{mints}` and `tokens/{mint}/info` `image_url` | token logos, resolved by mint address (never symbol), batched 30 per call, cached 24 h (1 h when no usable image), seeded from the info call used for evidence; only https images on CoinGecko/GeckoTerminal hosts are accepted, otherwise the UI shows initials |
 
 `reference value − quote-verified accessible value` is surfaced as the **gap**. Provenance + confidence on every number; stale or missing
 data hides figures rather than guessing ("unknown is not zero"). Attribution is shown in the footer and on data screens. Budget:

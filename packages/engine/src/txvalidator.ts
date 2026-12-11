@@ -91,6 +91,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
   let transferIdx = -1, swapIdx: number | null = null, ataCreations = 0, swaps = 0, wrapLamports = 0n;
   // The settlement must be the last FINANCIAL instruction. Wallet guard (Lighthouse) assertions are read-only and may follow it;
   // anything else after the transfer is refused, and guards are only accepted after signing (opts.allowWalletInjected) in their safe shape.
+  const guards = guardContext(m, s.payer);
   let lastFinancialIdx = -1; m.ixs.forEach((x, k) => { if (x.programId !== LIGHTHOUSE_PROGRAM) lastFinancialIdx = k; });
 
   m.ixs.forEach((ix, i) => {
@@ -141,7 +142,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
       }
       case LIGHTHOUSE_PROGRAM:
         if (!opts.allowWalletInjected) reject('PROGRAM_NOT_ALLOWED', 'wallet-injected instruction not permitted before signing');
-        checkLighthouse(ix); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions');
+        checkLighthouse(ix, guards); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions');
         break;
       default: reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
     }
@@ -199,7 +200,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
   if (m.requiredSigners.length !== 1 || m.requiredSigners[0] !== s.owner) reject('SIGNERS', 'only the owner may sign');
   const cap = s.maxPriorityFeeLamports ?? 2_000_000n; const cb: { limit?: number; price?: bigint } = {};
   const allowedAta = new Set([`${s.owner}:${s.asset}`, `${s.owner}:${s.fToken}`]);
-  let lend = 0, lighthouse = 0;
+  let lend = 0, lighthouse = 0; const guards = guardContext(m, s.owner);
   for (const ix of m.ixs) {
     if (ix.programId === P.computeBudget) checkComputeBudget(ix, cap, cb);
     else if (ix.programId === P.associatedToken) {
@@ -212,7 +213,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
     } else if (ix.programId === P.token) {
       // SDK may wrap with sync/close only for wSOL; USDC earn has none.
       reject('TOKEN_IX', 'direct token instructions are not expected for USDC Earn');
-    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { checkLighthouse(ix); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions'); }
+    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { checkLighthouse(ix, guards); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions'); }
     else reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
   }
   if (lend < 1) reject('NO_LEND_IX', 'no lending instruction found');
@@ -228,13 +229,48 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 export const messageBytes = (tx: VersionedTransaction): Uint8Array => tx.message.serialize();
 
 /**
- * Wallet-injected Lighthouse instructions are guard assertions. They are tolerated only in that shape: read-only accounts, no signer
- * (a signer/writable Lighthouse instruction could create or write memory accounts and spend the payer's SOL), bounded count and size.
+ * Wallet-injected Lighthouse (L2TExMFK...) instructions are tolerated ONLY as read-only guard assertions, validated by what they are:
+ *  - discriminator (first data byte, Lighthouse instruction enum): 2..17 are the Assert* family, which never write state. 0 (MemoryWrite) and
+ *    1 (MemoryClose) create, write or close memory accounts with the payer as signer and a writable account, so they are refused, as is any
+ *    unknown discriminator;
+ *  - account count per assertion (exactly what the program defines), data length bounded, and a log-level byte present;
+ *  - account privileges: Solana privileges are TRANSACTION-WIDE, so a read-only assertion that targets the payer or a payer token account
+ *    legitimately shows up as signer/writable once the reviewed instructions need those roles. A guard therefore may only reference a
+ *    signer/writable account that the reviewed core instructions already use with that role; a guard that would introduce a new signer
+ *    or writable account (privilege escalation) is refused. A guard that flips a role on an account the reviewed instructions already use
+ *    changes those instructions' own account flags, which the core digest (checkSignedMatchesReview) binds, so that is refused as MESSAGE_SUBSTITUTED.
+ * Layout verified against the published lighthouse-sdk 3.0.0 instruction enum and account metas.
  */
 export const MAX_LIGHTHOUSE_IX = 8;
-export function checkLighthouse(ix: DecodedMessage['ixs'][number]) {
-  if (ix.keys.some(k => k.isSigner || k.isWritable)) reject('LIGHTHOUSE_SHAPE', 'a wallet-injected guard instruction may not use signer or writable accounts');
-  if (ix.data.length > 1_024) reject('LIGHTHOUSE_SHAPE', 'wallet-injected guard instruction is unreasonably large');
+export const LIGHTHOUSE_MEMORY_WRITE = 0; export const LIGHTHOUSE_MEMORY_CLOSE = 1;
+/** Assert* discriminator -> exact number of accounts the program takes. */
+export const LIGHTHOUSE_ASSERT_ACCOUNTS: Readonly<Record<number, number>> = {
+  2: 1, 3: 1, 4: 2, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 0, 16: 2, 17: 1,
+};
+export interface GuardContext { signer: string; coreSigners: Set<string>; coreWritable: Set<string> }
+/** Roles the reviewed (non-guard, non-compute-budget) instructions already use. */
+export function guardContext(m: DecodedMessage, signer: string): GuardContext {
+  const coreSigners = new Set<string>(), coreWritable = new Set<string>();
+  for (const i of m.ixs) {
+    if (i.programId === LIGHTHOUSE_PROGRAM || i.programId === P.computeBudget) continue;
+    for (const k of i.keys) { if (k.isSigner) coreSigners.add(k.pubkey); if (k.isWritable) coreWritable.add(k.pubkey); }
+  }
+  return { signer, coreSigners, coreWritable };
+}
+export function checkLighthouse(ix: DecodedMessage['ixs'][number], ctx: GuardContext) {
+  const d = ix.data;
+  if (d.length < 1) reject('LIGHTHOUSE_SHAPE', 'wallet-injected guard instruction has no data');
+  if (d.length > 1_024) reject('LIGHTHOUSE_SHAPE', 'wallet-injected guard instruction is unreasonably large');
+  const disc = d[0]!;
+  if (disc === LIGHTHOUSE_MEMORY_WRITE || disc === LIGHTHOUSE_MEMORY_CLOSE) reject('LIGHTHOUSE_MUTATION', 'wallet-injected guard instruction writes or closes memory accounts, which can move the payer\'s SOL');
+  const want = LIGHTHOUSE_ASSERT_ACCOUNTS[disc];
+  if (want === undefined) reject('LIGHTHOUSE_UNKNOWN', `wallet-injected guard instruction ${disc} is not a recognised read-only assertion`);
+  if (d.length < 2) reject('LIGHTHOUSE_SHAPE', 'wallet-injected assertion is missing its log level / assertion body');
+  if (ix.keys.length !== want) reject('LIGHTHOUSE_SHAPE', `assertion ${disc} must reference exactly ${want} account(s)`);
+  for (const k of ix.keys) {
+    if (k.isSigner && (k.pubkey !== ctx.signer || !ctx.coreSigners.has(k.pubkey))) reject('LIGHTHOUSE_PRIVILEGE', 'wallet-injected assertion would add a signer');
+    if (k.isWritable && !ctx.coreWritable.has(k.pubkey)) reject('LIGHTHOUSE_PRIVILEGE', 'wallet-injected assertion would make an account writable that the reviewed transaction does not already write');
+  }
 }
 
 /** Core digest excluding wallet-injected Lighthouse assertions and compute-budget price tweaks. */

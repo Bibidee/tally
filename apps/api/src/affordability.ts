@@ -5,7 +5,7 @@ import type { CoinGeckoClient, JupiterClient } from '@tally/adapters';
 export interface AffordabilityDeps {
   cg: CoinGeckoClient; jup: JupiterClient;
   /** Serialised portfolio view for the payer (CoinGecko-led analysis). */
-  view: { holdings: { mint: string; symbol: string; decimals: number; balanceBase: string; status: ValuedHolding['status']; flags: string[] }[]; summary: { accessibleMicroUsd: string }; solLamports: string; feeReserveOk: boolean };
+  view: { holdings: { imageUrl?: string | null; mint: string; symbol: string; decimals: number; balanceBase: string; status: ValuedHolding['status']; flags: string[] }[]; summary: { accessibleMicroUsd: string }; solLamports: string; feeReserveOk: boolean };
 }
 const MAX_CANDIDATES = 4; const SOL_FEE_RESERVE = 5_000_000n;
 
@@ -43,7 +43,7 @@ export async function affordabilityFor(d: AffordabilityDeps, a: { payer: string;
   const candidates = r.candidates.map(c => {
     const spend = c.referenceCostMicroUsd; const after = spend !== null ? (accessible > spend ? accessible - spend : 0n) : null;
     const commit = a.upcomingCommitmentsMicroUsd;
-    return { mint: c.mint, symbol: c.symbol, decimals: c.decimals, class: c.class, balanceBase: c.balanceBase.toString(), maxInputBase: ser(c.maxInputBase), minOutUsdcBase: ser(c.minOutUsdcBase), referenceCostMicroUsd: ser(c.referenceCostMicroUsd), overheadMicroUsd: ser(c.overheadMicroUsd),
+    return { mint: c.mint, symbol: c.symbol, imageUrl: d.view.holdings.find(h => h.mint === c.mint)?.imageUrl ?? null, decimals: c.decimals, class: c.class, balanceBase: c.balanceBase.toString(), maxInputBase: ser(c.maxInputBase), minOutUsdcBase: ser(c.minOutUsdcBase), referenceCostMicroUsd: ser(c.referenceCostMicroUsd), overheadMicroUsd: ser(c.overheadMicroUsd),
       commitmentImpactBps: c.commitmentImpactBps, flags: c.flags, reasons: c.reasons, coingecko: priceInfo[c.mint] ?? null,
       afterPayment: commit === null || after === null ? null : { accessibleMicroUsd: after.toString(), upcomingCommitmentsMicroUsd: commit.toString(), commitmentsStillCovered: after >= commit } };
   });
