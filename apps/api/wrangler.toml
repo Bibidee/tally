@@ -17,6 +17,7 @@ FLOW_EARN_WITHDRAW = "on"
 EMERGENCY_STOP_PAY = "0"
 EMERGENCY_STOP_EARN_DEPOSIT = "0"
 EMERGENCY_STOP_EARN_WITHDRAW = "0"
+PLAN_MONITOR = "on"                  # "off" pauses scheduled coverage checks (alerts still update when a user opens Plan)
 
 [[d1_databases]]
 binding = "DB"
@@ -25,4 +26,4 @@ database_id = "bc6c0d2f-9aec-49ea-8b7c-75f8ee1a65ae"
 migrations_dir = "../../migrations"
 
 [triggers]
-crons = ["*/5 * * * *"]    # reconcile submitted attempts, expire invoices
+crons = ["*/5 * * * *", "3,18,33,48 * * * *"]    # 1) reconcile submitted attempts, expire invoices  2) bounded coverage monitor for gap alerts

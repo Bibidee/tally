@@ -40,6 +40,18 @@ export const BillInput = z.object({
 });
 export type BillInput = z.infer<typeof BillInput>;
 
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(d => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d, 'not a real date');
+/** A savings goal: a non-binding planning record. It never locks funds. */
+export const GoalInput = z.object({
+  name: z.string().trim().min(1).max(80),
+  targetMinor: z.string().regex(/^[0-9]{1,15}$/).refine(v => BigInt(v) > 0n, 'target must be above zero'),
+  currency: FiatCurrency,
+  deadline: isoDate,
+  priority: z.number().int().min(1).max(5).default(3),
+});
+export type GoalInput = z.infer<typeof GoalInput>;
+export const MAX_ACTIVE_GOALS = 20;
+
 export const InvoiceInput = z.object({
   title: z.string().min(1).max(120),
   recipient: base58,

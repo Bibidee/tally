@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { baseToDisplay, microUsdToDisplay, parseUnits } from '@/lib/format';
+import { PlanImpact } from '@/components/PlanImpact';
 import { TokenIcon, Banner, NextUp, SignInGate, Spinner, useLoad } from '@/components/ui';
 
 /** Amount-first: which of MY assets could fund this payment, honestly ranked by what Jupiter would actually deliver. */
@@ -27,6 +28,7 @@ function Inner() {
     <div className="card"><label htmlFor="amt">Amount to pay (USDC)</label><input id="amt" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} placeholder="25.00" aria-describedby="amt-h" />
       <div id="amt-h" className="hint">Recipients receive exactly this much USDC. Indicative only, the exact route and cost are quoted and simulated at checkout.</div>
       {amt && need === null && <div className="hint" role="alert" style={{ color: 'var(--bad)' }}>Enter a number with up to 6 decimals.</div>}</div>
+    {need !== null && need > 0n && <PlanImpact usdcBase={need.toString()} />}
     {loading && !data && <Spinner label="Checking your assets" />}{err && <Banner kind="bad">{err}</Banner>}
     {data && need !== null && need > 0n && <>
       <Banner kind={fundable ? 'ok' : 'warn'}>{fundable ? `${fundable} of your assets can cover ${amt} USDC.` : `None of your quoted assets clearly cover ${amt} USDC right now.`}</Banner>

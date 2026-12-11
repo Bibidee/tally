@@ -6,3 +6,5 @@ export * from './planner';
 export * from './txvalidator';
 export * from './reconcile';
 export * from './bills';
+export * from './goals';
+export * from './gaps';

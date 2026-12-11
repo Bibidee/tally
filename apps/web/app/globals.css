@@ -461,3 +461,7 @@ a.nextup:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--amber)}
 
 .statement .field{display:flex;flex-direction:column;gap:.25rem;min-width:0}
 .statement input[type=date]{max-width:100%}
+/* savings goals + gap alerts (reuse the bill card; only spacing differs) */
+.asset.goal .a-meter{margin-top:.7rem;grid-column:auto}.asset.goal .a-meter .track{margin-bottom:.3rem}
+.alerts .banner{margin:.5rem 0}.alerts details ul{margin:.4rem 0 0;padding:0}.impact{margin-top:1rem}.impact ul{display:grid;gap:.3rem;margin:.4rem 0}
+@media (max-width:640px){.asset.goal .a-top{grid-template-columns:auto 1fr auto;grid-template-areas:"av id badge" "bal bal bal"}.asset.goal .a-top .avatar{grid-area:av}.asset.goal .a-top .a-id{grid-area:id}.asset.goal .a-top .badge{grid-area:badge}.asset.goal .a-top .a-bal{grid-area:bal;text-align:left;display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--line);padding-top:.5rem}}

@@ -10,7 +10,7 @@ import { VizGap, VizPay, VizPlan, VizInvoice, VizEarn, VizActivity } from '@/com
 const FEATS = [
   ['My Money', 'Know the real number', 'Reference value from CoinGecko beside what you can actually convert today, with liquidity, holder and volatility evidence behind each figure.', VizGap],
   ['Pay', 'Pay exactly, from anything', 'Pay a USDC request from SOL or another token. The swap and the exact transfer are one atomic transaction you sign.', VizPay],
-  ['Plan', 'Bills in your currency', 'Add bills in NGN or any currency and see which are covered by money you can actually spend.', VizPlan],
+  ['Plan', 'Bills, goals and gap alerts', 'Add bills and savings goals in NGN or any currency, see what your spendable money covers, and get an in-app warning when coverage slips. Nothing is ever locked.', VizPlan],
   ['Get Paid', 'Request, share, verify', 'A USDC request with a QR code and public checkout link. Settlement is verified on-chain, never assumed.', VizInvoice],
   ['Earn', 'Put idle USDC to work', 'Deposit into Jupiter Lend and withdraw again. Rates are variable and risks are stated plainly.', VizEarn],
   ['Activity', 'Every action reconciled', 'A signature alone is not a receipt. TALLY checks each action against mainnet.', VizActivity],
@@ -93,7 +93,7 @@ export default function Landing() {
       <Reveal><span className="eyebrow">Next on the roadmap</span>
       <h2 id="h-more"><WordRise text="More ways to manage on-chain money." /></h2>
       <p className="sub">Not built yet. These are what we plan to add, and we will say so when they ship.</p></Reveal>
-      <div className="more">{[['🎯', 'Savings goals', 'Set a target in your own currency and watch the accessible balance fill it.'], ['🔔', 'Gap alerts', 'Get told when a holding’s exit value drifts far from its market price.'], ['👥', 'Shared bills', 'Split a request between friends and see who has paid, verified on-chain.'], ['🔁', 'Recurring payments', 'Schedule a bill and approve each run yourself. Never auto-signed.'], ['🏦', 'Cash-out guidance', 'Understand the real cost and route of getting from USDC to a local bank.'], ['🧾', 'Statements', 'Export a clean, reconciled history for tax time or your accountant.']].map(([ic, t, d], i) => <Reveal key={t} delay={i * 50}><Spot><span className="soon">Soon</span><div className="ic" aria-hidden>{ic}</div><h3>{t}</h3><p>{d}</p></Spot></Reveal>)}</div>
+      <div className="more">{[['👥', 'Shared bills', 'Split a request between friends and see who has paid, verified on-chain.'], ['🔁', 'Recurring payments', 'Schedule a bill and approve each run yourself. Never auto-signed.'], ['🏦', 'Cash-out guidance', 'Understand the real cost and route of getting from USDC to a local bank.'], ['🧾', 'Statements', 'Export a clean, reconciled history for tax time or your accountant.']].map(([ic, t, d], i) => <Reveal key={t} delay={i * 50}><Spot><span className="soon">Soon</span><div className="ic" aria-hidden>{ic}</div><h3>{t}</h3><p>{d}</p></Spot></Reveal>)}</div>
     </section>
 
     <section id="explore" className="section dark" aria-labelledby="h-explore">

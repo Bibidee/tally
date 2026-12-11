@@ -7,7 +7,7 @@ export interface Env {
   COINGECKO_API_KEY: string; JUPITER_API_KEY: string; HELIUS_API_KEY: string; PRIVY_APP_SECRET: string;
   PRIVY_APP_ID: string; ALLOWED_ORIGINS: string; APP_URL: string; SOLANA_NETWORK: string;
   MAINNET_RPC_URL?: string; JUPITER_DEXES?: string;
-  FLOW_PAY?: string; FLOW_EARN_DEPOSIT?: string; FLOW_EARN_WITHDRAW?: string;
+  PLAN_MONITOR?: string; FLOW_PAY?: string; FLOW_EARN_DEPOSIT?: string; FLOW_EARN_WITHDRAW?: string;
   EMERGENCY_STOP_PAY?: string; EMERGENCY_STOP_EARN_DEPOSIT?: string; EMERGENCY_STOP_EARN_WITHDRAW?: string;
 }
 

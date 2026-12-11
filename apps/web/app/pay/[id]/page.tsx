@@ -3,6 +3,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, ApiError, markSettled } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { PlanImpact } from '@/components/PlanImpact';
 import { baseToDisplay, baseToFull, fiat, microUsdToDisplay, short } from '@/lib/format';
 import { Banner, Spinner, TokenIcon, errMsg, useLoad } from '@/components/ui';
 
@@ -106,6 +107,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
             <p className="hint">{aff.notes[0]}</p></div>)}
           <div className="row actions" style={{ marginTop: '.8rem' }}><button className="btn" onClick={getQuote} disabled={busy}>{busy && !quote ? 'Preparing…' : 'Review payment'}</button></div>
           {err && <Banner kind="bad">{err}</Banner>}{rec && <div className="recover"><span>{rec.text}</span>{rec.action === 'quote' && <button className="btn sm" onClick={getQuote} disabled={busy}>Get a fresh quote</button>}{rec.action === 'status' && <button className="btn sm" onClick={() => inv.reload()}>Check status</button>}{rec.action === 'asset' && <span className="small muted">Pick a different asset above.</span>}</div>}</div>)}
+      {quote && d && <PlanImpact usdcBase={quote.requiredUsdcBase} />}
       {quote && d && (<div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Review before you sign</h2>
         <dl className="kv"><dt>Recipient gets</dt><dd><strong>{baseToDisplay(quote.requiredUsdcBase, 6, 6)} USDC</strong> (exact)</dd>
           <dt>You pay at most</dt><dd><strong>{d.inputMint === USDC ? baseToFull(d.maxInputBase, 6) + ' USDC' : baseToFull(d.maxInputBase, inAsset?.decimals ?? 9) + ' ' + (inAsset?.symbol ?? 'tokens')}</strong></dd>
