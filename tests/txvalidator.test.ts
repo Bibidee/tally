@@ -234,3 +234,64 @@ describe('reconciliation: a signature alone is not a receipt', () => {
     expect(classifyAdditionalPayment(null, 'sigA')).toBe('first');
   });
 });
+
+describe('wallet guard assertions: position relative to the settlement transfer', () => {
+  const W = { allowWalletInjected: true };
+  const guardIx = (over: { signer?: boolean; writable?: boolean; size?: number } = {}) => new TransactionInstruction({ programId: new PublicKey(LIGHTHOUSE_PROGRAM), data: Buffer.alloc(over.size ?? 8, 1),
+    keys: [{ pubkey: over.signer || over.writable ? payer.publicKey : Keypair.generate().publicKey, isSigner: !!over.signer, isWritable: !!over.writable }] });
+  const direct = () => [createRecipientAta(), transfer()];
+  const run = (ixs: TransactionInstruction[], spec: PaymentIntentSpec, o: { allowWalletInjected?: boolean } = W) => code(() => validatePaymentMessage(msg(ixs), spec, o));
+
+  it('accepts read-only guards prepended, appended, or both, for a direct USDC payment with a new recipient token account', () => {
+    expect(run([guardIx(), ...direct()], specDirect)).toBe('NO_ERROR');
+    expect(run([...direct(), guardIx()], specDirect)).toBe('NO_ERROR');
+    expect(run([guardIx(), ...direct(), guardIx(), guardIx()], specDirect)).toBe('NO_ERROR');
+  });
+  it('accepts appended guards on swap-and-settlement and on the SOL wrap path', () => {
+    expect(run([...swapIxs(), guardIx()], specSwap)).toBe('NO_ERROR');
+    expect(run([guardIx(), ...swapIxs(), guardIx()], specSwap)).toBe('NO_ERROR');
+    const w = ata(payer.publicKey, WSOL);
+    const sol = [createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, w, payer.publicKey, WSOL), SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: w, lamports: 10_000_000n }), createSyncNativeInstruction(w),
+      createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, ata(payer.publicKey, USDC), payer.publicKey, USDC), jupSwap(), createCloseAccountInstruction(w, payer.publicKey, payer.publicKey), createRecipientAta(), transfer(), guardIx()];
+    expect(run(sol, specSol)).toBe('NO_ERROR');
+  });
+  it('guards are never accepted before signing (reviewed message path)', () => {
+    expect(run([...direct(), guardIx()], specDirect, {})).toBe('PROGRAM_NOT_ALLOWED');
+  });
+  it('refuses unsafe trailing guards: signer, writable, oversized, too many', () => {
+    expect(run([...direct(), guardIx({ signer: true })], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+    expect(run([...direct(), guardIx({ writable: true })], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+    expect(run([...direct(), guardIx({ size: 2_000 })], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+    expect(run([...direct(), ...Array.from({ length: 9 }, () => guardIx())], specDirect)).toBe('LIGHTHOUSE_SHAPE');
+  });
+  it('refuses every non-guard instruction after the settlement, even between guards', () => {
+    const second = transfer({ amount: 1n }); const attackerAta = createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, ata(attacker.publicKey, USDC), attacker.publicKey, USDC);
+    const cases: [string, TransactionInstruction[]][] = [
+      ['second transfer after settlement', [...direct(), second]],
+      ['drain transfer to attacker after settlement', [...direct(), guardIx(), transfer({ dest: ata(attacker.publicKey, USDC), amount: 5n })]],
+      ['SOL transfer after settlement', [...direct(), SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: attacker.publicKey, lamports: 1n })]],
+      ['approve delegate after settlement', [...direct(), createApproveInstruction(ata(payer.publicKey, USDC), attacker.publicKey, payer.publicKey, 10n ** 9n)]],
+      ['set authority after settlement', [...direct(), createSetAuthorityInstruction(ata(payer.publicKey, USDC), payer.publicKey, AuthorityType.AccountOwner, attacker.publicKey)]],
+      ['unreviewed ATA creation after settlement', [...direct(), attackerAta]],
+      ['unknown program after settlement', [...direct(), new TransactionInstruction({ programId: Keypair.generate().publicKey, data: Buffer.from([9]), keys: [] })]],
+      ['swap after settlement', [...swapIxs(), jupSwap()]],
+      ['compute budget after settlement', [...direct(), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 })]],
+    ];
+    for (const [name, ixs] of cases) {
+      const spec = name.startsWith('swap') ? specSwap : specDirect; const r = run(ixs, spec); expect(r, name).not.toBe('NO_ERROR');
+    }
+    expect(run([...direct(), second], specDirect)).toMatch(/TRANSFER_ORDER|TRANSFER_COUNT/);
+  });
+  it('a transfer that is followed by a non-guard instruction is refused as TRANSFER_ORDER (guards do not mask it)', () => {
+    expect(run([createRecipientAta(), transfer(), guardIx(), createCloseAccountInstruction(ata(payer.publicKey, WSOL), payer.publicKey, payer.publicKey)], specDirect)).toBe('TRANSFER_ORDER');
+  });
+  it('signed-vs-reviewed: appended guards keep the core digest; a trailing transfer changes it (MESSAGE_SUBSTITUTED)', async () => {
+    const reviewedIxs = direct(); const mk = (ixs: TransactionInstruction[]) => new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: BH, instructions: ixs }).compileToV0Message();
+    const reviewed = Buffer.from(mk(reviewedIxs).serialize()).toString('base64');
+    const signedOf = (ixs: TransactionInstruction[]) => { const t = new VersionedTransaction(mk(ixs)); t.sign([payer]); return Buffer.from(t.serialize()).toString('base64'); };
+    const validate = (m: ReturnType<typeof decode>) => { validatePaymentMessage(m, specDirect, W); };
+    const ok = await checkSignedMatchesReview({ reviewedMessageB64: reviewed, signedTxB64: signedOf([...reviewedIxs, guardIx()]), tables: [], validate });
+    expect(ok.exact).toBe(false);
+    await expect(checkSignedMatchesReview({ reviewedMessageB64: reviewed, signedTxB64: signedOf([...reviewedIxs, transfer({ dest: ata(attacker.publicKey, USDC), amount: 5n })]), tables: [], validate })).rejects.toMatchObject({ code: 'MESSAGE_SUBSTITUTED' });
+  });
+});

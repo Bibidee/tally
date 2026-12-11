@@ -248,7 +248,22 @@ export async function reconcileAttempt(env: Env, attemptId: string) {
   return env.DB.prepare('SELECT * FROM payment_attempts WHERE id=?').bind(att.id).first<AttemptRow>();
 }
 
-const friendly = (e: TxRejected) => `${e.code}: ${e.message.replace(/^[A-Z_]+: /, '')}`;
+/** Plain-language messages for validator refusals. Nothing is broadcast when one of these is raised. */
+const FRIENDLY: Record<string, string> = {
+  TRANSFER_ORDER: 'Your wallet added or reordered instructions in a way we cannot verify as safe, so the payment was not sent. Nothing was charged. Request a new quote and approve again.',
+  MESSAGE_SUBSTITUTED: 'The transaction your wallet signed is different from the one you reviewed, so it was not sent. Nothing was charged. Request a new quote and review it again.',
+  BLOCKHASH_CHANGED: 'Your wallet refreshed the transaction timing, so we need a fresh review. Nothing was sent or charged. Request a new quote and approve again.',
+  BLOCKHASH: 'The transaction timing does not match this quote. Nothing was sent. Request a new quote.',
+  LIGHTHOUSE_SHAPE: 'Your wallet added a safety check that can change account data, so the payment was not sent. Nothing was charged. Try again, or use a different wallet.',
+  PROGRAM_NOT_ALLOWED: 'The transaction contains an action TALLY did not prepare, so it was not sent. Nothing was charged. Request a new quote and approve again.',
+  TRANSFER_COUNT: 'The transaction contains more than one payment, so it was not sent. Nothing was charged.',
+  TRANSFER_ACCOUNTS: 'The payment destination does not match this request, so it was not sent. Nothing was charged.',
+  TRANSFER_AMOUNT: 'The payment amount does not match this request, so it was not sent. Nothing was charged.',
+  PRIORITY_FEE_TOO_HIGH: 'Your wallet set a network fee above our safety limit, so the payment was not sent. Nothing was charged. Request a new quote and approve again.',
+  SIGNERS: 'The transaction needs a signature we did not expect, so it was not sent. Nothing was charged.',
+  FEE_PAYER: 'The fee payer is not your connected wallet, so the payment was not sent. Nothing was charged.',
+};
+const friendly = (e: TxRejected) => FRIENDLY[e.code] ?? `This transaction did not pass our safety check, so it was not sent. Nothing was charged. Request a new quote and try again. (${e.code})`;
 const simulationHintText = (m: string) => (/insufficient|0x1\b|custom program error: 0x1/i.test(m) ? 'balance is too low to cover the amount and fees' : m.slice(0, 160));
 function simulationHint(err: unknown): string {
   const s = JSON.stringify(err);

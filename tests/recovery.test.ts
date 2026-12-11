@@ -160,9 +160,9 @@ describe('concurrent reconciliation converges on one settlement', () => {
 });
 
 describe('wallet-modified transactions', () => {
-  async function modified(i: { id: string; recipient: Keypair; reference: string }, extra: (payer: Keypair) => any[], blockhash = BH) {
+  async function modified(i: { id: string; recipient: Keypair; reference: string }, extra: (payer: Keypair) => any[], blockhash = BH, after: (payer: Keypair) => any[] = () => []) {
     const a = await prepare(i); const payer = a.payer; const orig = VersionedTransaction.deserialize(Buffer.from(a.signed, 'base64'));
-    const base = TransactionMessage.decompile(orig.message); const ixs = [...extra(payer), ...base.instructions];
+    const base = TransactionMessage.decompile(orig.message); const ixs = [...extra(payer), ...base.instructions, ...after(payer)];
     const msg = new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(); const tx = new VersionedTransaction(msg); tx.sign([payer]);
     return { ...a, signed: Buffer.from(tx.serialize()).toString('base64') };
   }
@@ -178,6 +178,29 @@ describe('wallet-modified transactions', () => {
     const i = await mkInvoice(); const a = await modified(i, guard()); node.sim = 'fail';
     const r = await submit(a); expect(r.status).toBe(422); expect(((await r.json()) as any).error.code).toBe('RESIMULATION_FAILED');
     expect(node.sent).toHaveLength(0); expect(await invRow(i.id)).toMatchObject({ state: 'quoted', r: null });
+  });
+  it('guards appended AFTER the settlement transfer (as mobile wallets do) are accepted, re-simulated, and broadcast', async () => {
+    const i = await mkInvoice(); const a = await modified(i, () => [], BH, p => [guard()(p)[0]]);
+    const r = await submit(a); expect(r.status).toBe(200); expect(node.simCalls).toBe(1); expect(node.sent).toHaveLength(1);
+  });
+  it('guards both before and after the settlement are accepted', async () => {
+    const i = await mkInvoice(); const a = await modified(i, guard(), BH, p => [guard()(p)[0]]);
+    expect((await submit(a)).status).toBe(200); expect(node.sent).toHaveLength(1);
+  });
+  it('a malicious instruction appended after the settlement is refused: nothing reserved, nothing broadcast, invoice stays payable', async () => {
+    const trailing: [string, (p: Keypair) => any[]][] = [
+      ['drain transfer', p => [createTransferCheckedInstruction(ata(p.publicKey), USDC, ata(Keypair.generate().publicKey), p.publicKey, 5n, 6)]],
+      ['writable guard', guard(false, true)], ['signer guard', guard(true, false)],
+    ];
+    for (const [name, mk] of trailing) {
+      const i = await mkInvoice(); const a = await modified(i, () => [], BH, mk); const r = await submit(a);
+      expect(r.status, name).toBe(422); expect(node.sent, name).toHaveLength(0); expect(await invRow(i.id), name).toMatchObject({ state: 'quoted', r: null }); expect((await attRow(a.attemptId))!.state, name).not.toBe('submitted');
+    }
+  });
+  it('a refused transaction returns a plain-language message with no raw validator code prefix, and the invoice can still be paid with the honest signature', async () => {
+    const i = await mkInvoice(); const bad = await modified(i, () => [], BH, p => [createTransferCheckedInstruction(ata(p.publicKey), USDC, ata(Keypair.generate().publicKey), p.publicKey, 5n, 6)]);
+    const body = (await (await submit(bad)).json()) as any; expect(body.error.message).toMatch(/not sent/i); expect(body.error.message).toMatch(/Nothing was charged|Nothing was sent/); expect(body.error.message).not.toMatch(/^[A-Z_]+: /);
+    const ok = await prepare(i); expect((await submit(ok)).status).toBe(200); expect(node.sent).toHaveLength(1);
   });
   it('a guard instruction with a signer or writable account is refused (it could spend the payer\'s SOL)', async () => {
     for (const [s, w] of [[true, false], [false, true]] as const) {

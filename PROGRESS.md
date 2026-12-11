@@ -52,3 +52,11 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 * Recovery wording corrected: a network-refused payment now says it has most likely not been charged but cannot be confirmed until the final check finishes (was "Nothing has been charged"). Worker redeployed, version 02a13728-514f-4e74-99f0-6dc086e39956.
 * Demo rehearsal Earn extraction fixed (`markets[0]`); regenerated evidence shows onChainVerified true, 326 bps. Level D (mainnet settlement) remains absent.
 * Verified counts: offline 263, live 10, Surfpool fork 7 (local fork, not mainnet), probe 7, production journey 13/13, production responsive e2e 50/50.
+
+## Payment submission fix: wallet guards after the settlement (2026-12-11)
+* Cause: funded-wallet mobile testing showed wallets append read-only Lighthouse guard assertions AFTER the settlement transfer; the validator required the transfer to be the absolute last instruction (`TRANSFER_ORDER`).
+* Fix (`packages/engine/src/txvalidator.ts`): the settlement must be the last FINANCIAL instruction; only Lighthouse guards (read-only, no signer, bounded count and size, accepted only on the signed-bytes path) may follow. Any other instruction after it is still refused. Core-digest binding, recipient/amount/accounts, signer, fee cap, blockhash binding and re-simulation of modified bytes are unchanged.
+* Messages: validator refusals now return plain-language, actionable text (nothing was sent or charged); the pay page maps them to a "Get a fresh quote" action.
+* Quote expiry: the review card shows a live countdown, switches to "Get a fresh quote" when expired, and never opens the wallet with an expired quote.
+* Tests: offline 274 (new: prepended, appended and both-sides guards, direct USDC with new recipient token account, swap and SOL wrap paths, unsafe guards, malicious trailing instructions incl. drain transfer/approve/set-authority/unknown program, digest check, submit-route no-broadcast and invoice stays payable); live 10; Surfpool fork 7 (local fork, not mainnet).
+* Not exercised on-chain: real wallet-generated Lighthouse bytes (tests use synthetic read-only guard instructions of the same shape). First manual funded-wallet retest after deploy is the confirmation.

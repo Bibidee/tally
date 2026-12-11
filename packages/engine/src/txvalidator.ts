@@ -75,7 +75,7 @@ function checkComputeBudget(ix: DecodedIx, cap: bigint, state: { limit?: number;
 
 /**
  * Structural validation of a payment transaction BEFORE the wallet prompt (and again on the signed bytes).
- * Exactly one USDC transferChecked to the agreed recipient ATA, last in the message; only the payer signs;
+ * Exactly one USDC transferChecked to the agreed recipient ATA, last financial instruction (read-only wallet guard assertions may follow); only the payer signs;
  * only reviewed programs; token-program ops restricted to wSOL wrap/cleanup and the single transfer.
  */
 export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, opts: { allowWalletInjected?: boolean } = {}): ValidationReport {
@@ -89,7 +89,9 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
   const allowedAta = new Set([`${s.payer}:${usdc}`, `${s.payer}:${s.inputMint}`, `${s.payer}:${wsol}`, `${s.recipient}:${usdc}`]);
   const programs = new Set<string>(); const cb: { limit?: number; price?: bigint } = {}; let lighthouse = 0;
   let transferIdx = -1, swapIdx: number | null = null, ataCreations = 0, swaps = 0, wrapLamports = 0n;
-  const lastIdx = m.ixs.length - 1;
+  // The settlement must be the last FINANCIAL instruction. Wallet guard (Lighthouse) assertions are read-only and may follow it;
+  // anything else after the transfer is refused, and guards are only accepted after signing (opts.allowWalletInjected) in their safe shape.
+  let lastFinancialIdx = -1; m.ixs.forEach((x, k) => { if (x.programId !== LIGHTHOUSE_PROGRAM) lastFinancialIdx = k; });
 
   m.ixs.forEach((ix, i) => {
     programs.add(ix.programId);
@@ -120,7 +122,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
           const [acct, dest, auth] = ix.keys.map(k => k.pubkey);
           if (acct !== payerWsolAta || dest !== s.payer || auth !== s.payer) reject('CLOSE_ACCOUNT', 'close account only allowed for the payer wSOL account back to the payer');
         } else if (tag === 12) { // TransferChecked
-          if (i !== lastIdx) reject('TRANSFER_ORDER', 'the settlement transfer must be the last instruction');
+          if (i !== lastFinancialIdx) reject('TRANSFER_ORDER', 'the settlement transfer must be the last financial instruction; only read-only wallet guard checks may follow it');
           if (transferIdx !== -1) reject('TRANSFER_COUNT', 'more than one settlement transfer');
           const [src, mint, dest, auth] = ix.keys.map(k => k.pubkey);
           if (src !== payerUsdcAta || mint !== usdc || dest !== recipientAta || auth !== s.payer) reject('TRANSFER_ACCOUNTS', 'settlement transfer accounts do not match the agreed payer/mint/recipient');

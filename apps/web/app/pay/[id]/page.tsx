@@ -28,7 +28,9 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
 
   async function getQuote() { setErr(null); setCode(null); setAck(false); setBusy(true); setQuote(null); try { setQuote(await api('/v1/quotes', { method: 'POST', body: { invoiceId: id, payer: s.address, inputMint: mint, slippageBps: 50 } })); } catch (e) { setErr(errMsg(e)); setCode(e instanceof ApiError ? e.code : null); } finally { setBusy(false); } }
   async function confirm() {
-    if (!quote) return; setErr(null); setBusy(true);
+    if (!quote) return; setErr(null);
+    if (new Date(quote.expiresAt).getTime() <= Date.now()) { setCode('INTENT_EXPIRED'); setQuote(null); return; } // never open the wallet with a stale quote
+    setBusy(true);
     try { const r = await s.signAndSubmit(quote.intentId, quote.unsignedTransaction); setQuote(null); watch(r.id); }
     catch (e) {
       const m = errMsg(e); const c = e instanceof ApiError ? e.code : null; setCode(c);
@@ -46,9 +48,19 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
     ALREADY_PAID: { text: 'This request is already paid, so a second payment was blocked.' }, PAYMENT_IN_FLIGHT: { text: 'A payment for this request is already being verified. Do not pay again.', action: 'status' },
     SIMULATION_FAILED: { text: 'This asset could not cover the payment. Try another asset.', action: 'asset' }, INSUFFICIENT_FUNDS: { text: 'This asset is not enough on its own. Try another asset.', action: 'asset' },
     NO_SOL_FOR_FEES: { text: 'Add about 0.01 SOL to your wallet for network fees, then try again.' }, NO_ROUTE: { text: 'No safe conversion route right now. Try again shortly or pay with USDC.', action: 'quote' },
+    TRANSFER_ORDER: { text: 'Your wallet changed the transaction in a way we cannot verify, so it was not sent and you were not charged. Get a fresh quote and approve again.', action: 'quote' },
+    MESSAGE_SUBSTITUTED: { text: 'The signed transaction differed from the one you reviewed, so it was not sent. Get a fresh quote and review it again.', action: 'quote' },
+    BLOCKHASH_CHANGED: { text: 'Your wallet refreshed the transaction timing, so a fresh review is needed. Nothing was sent.', action: 'quote' },
+    LIGHTHOUSE_SHAPE: { text: 'Your wallet added a check we cannot accept, so it was not sent and you were not charged. Get a fresh quote or try another wallet.', action: 'quote' },
+    PROGRAM_NOT_ALLOWED: { text: 'The transaction included an action we did not prepare, so it was not sent. Get a fresh quote.', action: 'quote' },
+    RESIMULATION_FAILED: { text: 'Your wallet modified the transaction and it no longer simulates, so it was not sent. Get a fresh quote and approve again.', action: 'quote' },
     EFFECTS_MISMATCH: { text: 'The prepared payment did not pass our safety check, so it was not offered for signing. Try again or use another asset.', action: 'quote' }, SELF_PAYMENT: { text: 'You are the recipient of this request.' },
   };
   const rec = code ? RECOVER[code] : undefined;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (!quote) return; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [quote]);
+  const secsLeft = quote ? Math.max(0, Math.ceil((new Date(quote.expiresAt).getTime() - now) / 1000)) : 0;
+  const quoteExpired = !!quote && secsLeft <= 0;
   const needAck = !!quote?.warnings?.some((w: any) => w.ack);
   if (inv.loading && !i) return <Spinner label="Loading payment request" />;
   if (inv.err || !i) return <><h1>Payment request</h1><Banner kind="bad">{inv.err ?? 'Payment request not found.'}</Banner></>;
@@ -94,8 +106,8 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
           {BigInt(d.excessUsdcBase) > 0n && <><dt>Possible extra USDC to recipient</dt><dd>up to {baseToDisplay(d.excessUsdcBase, 6, 6)}</dd></>}</dl>
         {(quote.warnings ?? []).map((w: any) => <div key={w.code} className={`banner ${w.severity === 'info' ? 'info' : 'warn'}`} role="alert"><strong>{w.title}.</strong> {w.body}</div>)}
         {needAck && <label className="ackrow"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> <span>I have checked the recipient and amount, and I understand a Solana payment cannot be reversed.</span></label>}
-        <Banner kind="info">{quote.notice} Quote valid until {new Date(quote.expiresAt).toLocaleTimeString()}.</Banner>
-        <div className="row actions"><button className="btn" onClick={confirm} disabled={busy || (needAck && !ack)}>{busy ? 'Waiting for your wallet…' : 'Sign and pay'}</button><button className="btn secondary" onClick={() => setQuote(null)} disabled={busy}>Cancel</button></div>
+        <Banner kind="info">{quote.notice} {quoteExpired ? 'This quote has expired. Get a fresh review before signing.' : `Quote valid for ${secsLeft}s more. If it runs out, you will review a fresh one.`}</Banner>
+        <div className="row actions"><button className="btn" onClick={quoteExpired ? getQuote : confirm} disabled={busy || (!quoteExpired && needAck && !ack)}>{busy ? 'Waiting for your wallet…' : quoteExpired ? 'Get a fresh quote' : 'Sign and pay'}</button><button className="btn secondary" onClick={() => setQuote(null)} disabled={busy}>Cancel</button></div>
         {err && <Banner kind="bad">{err}</Banner>}</div>)}</>)}
     {tx && <div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Payment status</h2><p><span className={`badge ${['confirmed', 'finalized'].includes(tx.state) ? 'ok' : ['failed', 'expired', 'exception'].includes(tx.state) ? 'bad' : 'warn'}`}>{tx.state}</span> {tx.meaning}</p>
       {tx.signature && <p className="small">Signature <span className="mono">{tx.signature}</span> · <a href={tx.explorer} target="_blank" rel="noreferrer">Solscan</a></p>}
