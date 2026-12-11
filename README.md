@@ -113,7 +113,7 @@ flowchart LR
 | Production journey | 13/13 | Throwaway keypair, no funds, nothing broadcast |
 | Production responsive e2e | 50/50 | Signed-out and demo views, mobile and desktop |
 
-**Level D (mainnet settlement) exists for one case only: a direct 0.1 USDC payment**, signature `2K4iek…puSg3J`, finalized at slot 480327355 with the recipient receiving exactly 100000 base units (independently re-read from an RPC node; see `evidence/mainnet-payment-verification.json`). **Swap-and-settle payments and Earn deposits/withdrawals have not settled on mainnet through TALLY** and are evidenced only by mainnet simulation (B) and fork execution (C). Fork execution and simulation are never presented as settlement. See [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/TESTING.md](docs/TESTING.md) and `evidence/`.
+**Level D (mainnet settlement) exists for two cases: a direct 0.1 USDC payment, and a 0.1 USDC Jupiter Lend (Earn) deposit with its full withdrawal.** The payment, signature `2K4iek…puSg3J`, finalized at slot 480327355 with the recipient receiving exactly 100000 base units (independently re-read from an RPC node; see `evidence/mainnet-payment-verification.json`). The Earn pair (deposit `2Bttvm…D4aUYP`, withdrawal `YPCopP…3FSjBD`; full signatures in `evidence/mainnet-earn-verification.json`) was independently re-read at finalized commitment: the deposit moved exactly 100000 USDC base units out of the wallet and minted 93211 shares (slot 480337997); the full withdrawal redeemed all 93211 shares, leaving 0, and returned 99998 base units (slot 480338381). Network fee was 80000 lamports per transaction. **Swap-and-settle payments have not settled on mainnet through TALLY** and are evidenced only by mainnet simulation (B) and fork execution (C). Fork execution and simulation are never presented as settlement. See [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/TESTING.md](docs/TESTING.md) and `evidence/`.
 
 ## Run it locally
 
@@ -141,8 +141,8 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 ## Honest limitations
 
-- Mainnet settlement is verified for a single direct USDC payment only. Swap payments and all Earn actions are unverified on mainnet; the Earn deposit refusal seen on a real wallet was diagnosed from the production audit log (the wallet added 11 guards; a fixed cap of 8 refused it) and corrected, but no Earn transaction has settled on mainnet yet.
-- The Worker's measured edge CPU (for example wallet analysis p50 7.6 ms, Earn deposit prep p50 about 18 ms) exceeds the 10 ms Cloudflare Free target for some routes; see [docs/CPU.md](docs/CPU.md). Partial and full Earn withdrawal edge CPU is unmeasured.
+- Mainnet settlement is verified for one direct USDC payment and one Earn deposit plus full withdrawal (0.1 USDC each, one wallet). Swap-and-settle payments remain unverified on mainnet, as do partial withdrawals and amounts or wallets beyond those transactions. The Earn deposit refusal seen earlier was diagnosed from the production audit log (the wallet added 11 guards; a fixed cap of 8 refused it) and corrected.
+- The Worker's measured edge CPU (for example wallet analysis p50 7.6 ms, Earn deposit prep p50 about 18 ms) exceeds the 10 ms Cloudflare Free target for some routes; see [docs/CPU.md](docs/CPU.md). Earn withdrawal edge CPU is bounded, not isolated: the production minute that contained the real withdrawal peaked at 36.7 ms (p50 5.4 ms, 7 requests, no errors); Cloudflare does not expose per-request CPU.
 - Signed-in UI journeys were not exercised end to end in this environment; API journeys and signed-out UI were.
 - Surfpool results are a local fork, not mainnet.
 - Mainnet only; assets with no live Jupiter route are shown as reference only.

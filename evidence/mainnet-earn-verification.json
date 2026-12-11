@@ -1,0 +1,275 @@
+{
+  "kind": "mainnet-earn-evidence",
+  "level": "D (confirmed mainnet settlement, independently re-read at finalized commitment)",
+  "scope": "One 0.1 USDC Jupiter Lend deposit and one full withdrawal by the same wallet, executed through the production TALLY UI/Worker on 2026-12-11. Swap-and-settle payments remain unverified on mainnet.",
+  "deposit": {
+    "kind": "mainnet-earn-verification",
+    "actionKind": "earn_deposit",
+    "signature": "2Bttvm2dYWJsGkLkLy1hcy6zDPP3FyWaEwkTrBv2WKrWAyEfcXvHgEzi9DcCQFmC8NRoAj6N9647wcRHd6D4aUYP",
+    "verifiedAt": "2026-12-11T20:38:08.261Z",
+    "source": "Helius getTransaction at finalized commitment (independent of TALLY's database)",
+    "slot": 480337997,
+    "blockTime": "2026-12-11T20:34:01.000Z",
+    "confirmationStatus": "finalized",
+    "err": null,
+    "feeLamports": "80000",
+    "computeUnitsConsumed": 101827,
+    "payer": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+    "payerUsdcDeltaBase": "-100000",
+    "payerShareDeltas": [
+      {
+        "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+        "deltaBase": "93211",
+        "decimals": 6
+      }
+    ],
+    "payerPostBalancesBase": [
+      {
+        "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "amountBase": "3800000"
+      },
+      {
+        "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+        "amountBase": "93211"
+      }
+    ],
+    "allTokenDeltas": [
+      {
+        "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+        "decimals": 6,
+        "deltaBase": "-100000"
+      },
+      {
+        "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "owner": "7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z",
+        "decimals": 6,
+        "deltaBase": "100000"
+      },
+      {
+        "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+        "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+        "decimals": 6,
+        "deltaBase": "93211"
+      }
+    ],
+    "lendProgramInvoked": true,
+    "instructionPrograms": [
+      "ComputeBudget111111111111111111111111111111",
+      "ComputeBudget111111111111111111111111111111",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+      "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+      "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"
+    ],
+    "swapPresent": false,
+    "walletGuardInstructions": [
+      {
+        "discriminator": 10,
+        "dataLen": 17,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 37,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 51,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 37,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 13,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 52,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 37,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 37,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 6,
+        "dataLen": 26,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 10,
+        "dataLen": 27,
+        "accountCount": 1
+      },
+      {
+        "discriminator": 10,
+        "dataLen": 17,
+        "accountCount": 1
+      }
+    ],
+    "instructionCount": 15
+  },
+  "withdrawal": {
+    "kind": "mainnet-earn-verification",
+    "actionKind": "earn_withdraw",
+    "signature": "YPCopPpLPrRGLo2kw1PAgryQN3NTauKb6o8boqSLBS2uCaQ55rHtEmztySVutYRpdyX39tbEDsa9yz6Ga3FSjBD",
+    "verifiedAt": "2026-12-11T20:38:08.823Z",
+    "source": "Helius getTransaction at finalized commitment (independent of TALLY's database)",
+    "slot": 480338381,
+    "blockTime": "2026-12-11T20:35:24.000Z",
+    "confirmationStatus": "finalized",
+    "err": null,
+    "feeLamports": "80000",
+    "computeUnitsConsumed": 66377,
+    "payer": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+    "payerUsdcDeltaBase": "99998",
+    "payerShareDeltas": [
+      {
+        "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+        "deltaBase": "-93211",
+        "decimals": 6
+      }
+    ],
+    "payerPostBalancesBase": [
+      {
+        "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+        "amountBase": "0"
+      },
+      {
+        "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "amountBase": "3899998"
+      }
+    ],
+    "allTokenDeltas": [
+      {
+        "mint": "9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D",
+        "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+        "decimals": 6,
+        "deltaBase": "-93211"
+      },
+      {
+        "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+        "decimals": 6,
+        "deltaBase": "99998"
+      },
+      {
+        "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "owner": "7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z",
+        "decimals": 6,
+        "deltaBase": "-99998"
+      }
+    ],
+    "lendProgramInvoked": true,
+    "instructionPrograms": [
+      "ComputeBudget111111111111111111111111111111",
+      "ComputeBudget111111111111111111111111111111",
+      "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9"
+    ],
+    "swapPresent": false,
+    "walletGuardInstructions": [],
+    "instructionCount": 3
+  },
+  "reconciliation": {
+    "depositedUsdcBase": "100000",
+    "sharesMintedBase": "93211",
+    "sharesRedeemedBase": "93211",
+    "sharesRedeemedEqualsMinted": true,
+    "sharesRemainingAfterWithdrawal": "0",
+    "usdcReturnedBase": "99998",
+    "netUsdcBase": "-2",
+    "netUsdcNote": "2 base units (0.000002 USDC) lower than deposited. Consistent with share/asset conversion rounding in the protocol's favour over a ~84 second hold; the chain data shows the amounts, not the cause",
+    "networkFeeLamportsTotal": "160000",
+    "protocolFee": "none visible as a separate token transfer: the only USDC movement is between the payer and one protocol account (7s1da8...), so the 2 base-unit difference is part of the redemption itself"
+  },
+  "workerCpu": {
+    "source": "Cloudflare workersInvocationsAdaptive per-minute quantiles for tally-api (scripts/cf-worker-cpu.mjs), minute windows containing the two real actions; request times from audit_events",
+    "rows": [
+      {
+        "minute": "2026-12-11T20:32:00Z",
+        "status": "success",
+        "requests": 2,
+        "errors": 0,
+        "subrequests": 2,
+        "cpuP50Ms": 4.02,
+        "cpuP75Ms": 7.33,
+        "cpuP99Ms": 7.33,
+        "cpuP999Ms": 7.33,
+        "wallP50Ms": 4.23,
+        "wallP99Ms": 364.35
+      },
+      {
+        "minute": "2026-12-11T20:33:00Z",
+        "status": "success",
+        "requests": 6,
+        "errors": 0,
+        "subrequests": 32,
+        "cpuP50Ms": 15.07,
+        "cpuP75Ms": 28.29,
+        "cpuP99Ms": 59.94,
+        "cpuP999Ms": 59.94,
+        "wallP50Ms": 378.85,
+        "wallP99Ms": 1168.1
+      },
+      {
+        "minute": "2026-12-11T20:34:00Z",
+        "status": "success",
+        "requests": 7,
+        "errors": 0,
+        "subrequests": 38,
+        "cpuP50Ms": 16.41,
+        "cpuP75Ms": 24.79,
+        "cpuP99Ms": 25.5,
+        "cpuP999Ms": 25.5,
+        "wallP50Ms": 677.69,
+        "wallP99Ms": 915.75
+      },
+      {
+        "minute": "2026-12-11T20:35:00Z",
+        "status": "success",
+        "requests": 7,
+        "errors": 0,
+        "subrequests": 26,
+        "cpuP50Ms": 5.36,
+        "cpuP75Ms": 17.28,
+        "cpuP99Ms": 36.65,
+        "cpuP999Ms": 36.65,
+        "wallP50Ms": 499.46,
+        "wallP99Ms": 1166.74
+      }
+    ],
+    "depositMinute": "2026-12-11T20:34Z: 7 requests, cpu p50 16.41 ms, p75 24.79, max 25.5 (includes the deposit submit at 20:34:00 and other app calls)",
+    "withdrawalMinute": "2026-12-11T20:35Z: 7 requests, cpu p50 5.36 ms, p75 17.28, max 36.65; withdrawal submit at 20:35:23; the withdrawal prepare in the same minute is the heaviest route and is bounded above by the 36.65 ms max",
+    "limitations": "Cloudflare does not expose per-request CPU or route; the minute also contains wallet, earn-position and status reads, so the withdrawal figure is an upper bound, not a per-route measurement. All requests in the 20:33-20:35 minutes had status success (0 errors); none were rejected for CPU, even though some invocations exceeded the 10 ms Free-plan target.",
+    "simulatedUnits": {
+      "deposit": 109360,
+      "withdrawal": 66377
+    },
+    "onChainComputeUnits": {
+      "deposit": 101827,
+      "withdrawal": 66377
+    }
+  }
+}

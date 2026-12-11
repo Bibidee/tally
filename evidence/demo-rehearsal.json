@@ -1,6 +1,6 @@
 {
   "kind": "demo-rehearsal",
-  "at": "2026-12-11T20:04:12.791Z",
+  "at": "2026-12-11T20:38:52.796Z",
   "note": "Read-only against production. Levels: A offline, B mainnet read/simulation, C fork, D mainnet settlement.",
   "claims": [
     {
@@ -18,35 +18,25 @@
       "claim": "Reference value (CoinGecko) is shown next to accessible value (live Jupiter quotes) with provenance",
       "ok": true,
       "proof": {
-        "referenceTotalMicroUsd": "1654560790300782",
-        "accessibleMicroUsd": "1631482017827146",
-        "naiveSpotMicroUsd": "1654560790300782",
+        "referenceTotalMicroUsd": "4456202",
+        "accessibleMicroUsd": "3899998",
+        "naiveSpotMicroUsd": "4456202",
         "completeness": "partial",
         "provenance": [
           "helius",
           "coingecko",
           "coingecko",
-          "coingecko",
-          "coingecko",
-          "coingecko",
-          "coingecko",
-          "coingecko",
-          "coingecko",
-          "coingecko",
-          "jupiter"
+          "coingecko"
         ]
       }
     },
     {
       "level": "B",
-      "claim": "CoinGecko evidence explains a holding (EURC)",
+      "claim": "CoinGecko evidence explains a holding (SOL)",
       "ok": true,
       "proof": {
         "flags": [
-          "no_route",
-          "thin_liquidity",
-          "low_volume",
-          "concentrated_holders"
+          "not_assessed"
         ],
         "evidenceKeys": [
           "mint",
@@ -59,9 +49,9 @@
           "symbol"
         ],
         "price": {
-          "usd": "1077873935154745500e-18",
-          "updatedAt": "2026-12-11T20:04:02.000Z",
-          "change24hPct": 0.16960674657744354
+          "usd": "56077444324550626000e-18",
+          "updatedAt": "2026-12-11T20:38:28.000Z",
+          "change24hPct": -5.050307629916274
         }
       }
     },
@@ -111,6 +101,19 @@
         "recipientDeltaBase": "100000",
         "swapPresent": false,
         "source": "evidence/mainnet-payment-verification.json (independent RPC read)"
+      }
+    },
+    {
+      "level": "D",
+      "claim": "A 0.1 USDC Jupiter Lend deposit and its full withdrawal prepared by TALLY settled on Solana mainnet and finalized; shares minted equal shares redeemed (swap-and-settle payments are NOT verified on mainnet)",
+      "ok": true,
+      "proof": {
+        "depositSignature": "2Bttvm2dYWJsGkLkLy1hcy6zDPP3FyWaEwkTrBv2WKrWAyEfcXvHgEzi9DcCQFmC8NRoAj6N9647wcRHd6D4aUYP",
+        "withdrawalSignature": "YPCopPpLPrRGLo2kw1PAgryQN3NTauKb6o8boqSLBS2uCaQ55rHtEmztySVutYRpdyX39tbEDsa9yz6Ga3FSjBD",
+        "usdcDepositedBase": "100000",
+        "usdcReturnedBase": "99998",
+        "shares": "93211",
+        "source": "evidence/mainnet-earn-verification.json (independent RPC read)"
       }
     }
   ]

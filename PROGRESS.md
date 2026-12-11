@@ -79,3 +79,9 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 * Fix: the guard bound is derived from the transaction (distinct accounts touched by the reviewed instructions; floor 8, ceiling 32). Payments are unchanged (a direct payment still allows 8). Reproduced first: the real reviewed production message plus the audited layout fails on the old code with `LIGHTHOUSE_SHAPE: too many wallet-injected guard instructions` and passes now; mutation and privilege-escalation guards inside the same layout are still refused.
 * Not verified: an Earn transaction on mainnet (the wallet bytes are not stored, so the test uses the recorded discriminators, lengths and positions with filler bodies).
 * Offline tests: 295.
+
+## Mainnet Earn verification (2026-12-11)
+* The 0.1 USDC Earn deposit and the full withdrawal both finalized on mainnet through TALLY. Re-read independently from RPC (`scripts/verify-mainnet-earn.mjs`, `evidence/mainnet-earn-verification.json`): deposit slot 480337997, wallet USDC -100000, shares +93211, fee 80000 lamports, 101,827 CU; withdrawal slot 480338381, shares -93211 (0 left), USDC +99998, fee 80000 lamports, 66,377 CU. Both err null, finalized. The 2 base-unit shortfall is redemption rounding as far as the chain data shows.
+* Level D now covers: one direct payment, one Earn deposit and full withdrawal. Swap payments, partial withdrawals and other wallets remain unverified on mainnet.
+* Withdrawal edge CPU: bounded at 36.7 ms (max of the production minute holding it; p50 5.4 ms), not isolated per request.
+* No code changed. Demo rehearsal regenerated with a scoped level-D Earn claim.
