@@ -43,7 +43,7 @@ export async function paymentWarnings(env: Env, a: { invoice: { id: string; user
   if (!prior) w.push({ code: 'FIRST_TIME_RECIPIENT', severity: 'warn', ack: true, title: 'First payment to this recipient',
     body: `You have not paid ${inv.recipient.slice(0, 4)}…${inv.recipient.slice(-4)} through TALLY before. Confirm the request came from someone you trust, ideally on a channel you started. Payments on Solana cannot be reversed.` });
   if (a.ataRentLamportsEst > 0) w.push({ code: 'NEW_RECIPIENT_ACCOUNT', severity: 'info', ack: false, title: 'Recipient has no USDC account yet',
-    body: `A USDC account will be created for the recipient and you pay its one-time rent (about ${(a.ataRentLamportsEst / 1e9).toFixed(4)} SOL). It is not refunded to you.` });
+    body: `We checked on-chain: this recipient has no USDC account yet. One will be created for them and you pay its one-time rent (about ${(a.ataRentLamportsEst / 1e9).toFixed(6)} SOL). It stays with the recipient and is not refunded to you.` });
   if (a.usdcBase >= VERY_LARGE) w.push({ code: 'VERY_LARGE_PAYMENT', severity: 'high', ack: true, title: 'Very large payment', body: 'This is 5,000 USDC or more. Double check the recipient address and amount with the person who asked, using a separate channel.' });
   else if (a.usdcBase >= LARGE) w.push({ code: 'LARGE_PAYMENT', severity: 'warn', ack: true, title: 'Large payment', body: 'This is 1,000 USDC or more. Verify the recipient before you sign.' });
   const creator = await env.DB.prepare('SELECT created_at FROM users WHERE id=?').bind(inv.user_id).first<{ created_at: string }>();

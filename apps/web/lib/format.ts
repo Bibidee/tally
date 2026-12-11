@@ -18,6 +18,8 @@ export function baseToDisplay(base: string | bigint, decimals: number, maxFrac =
   const whole = v / d; let frac = (v % d).toString().padStart(decimals, '0').slice(0, maxFrac).replace(/0+$/, '');
   return group(whole.toString()) + (frac ? '.' + frac : '');
 }
+/** Every digit the token has: a maximum input is never shown rounded or cut short. */
+export function baseToFull(base: string | bigint, decimals: number): string { return baseToDisplay(base, decimals, decimals); }
 export function microUsdToDisplay(m: string | bigint | null | undefined) { return m === null || m === undefined ? 'n/a' : '$' + minorToDisplay(BigInt(m) / 10_000n); }
 /** "12.5" -> base units, exact; null when invalid */
 export function parseUnits(s: string, decimals: number): bigint | null {

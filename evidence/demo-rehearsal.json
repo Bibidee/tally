@@ -1,6 +1,6 @@
 {
   "kind": "demo-rehearsal",
-  "at": "2026-12-11T20:38:52.796Z",
+  "at": "2026-12-11T20:46:17.498Z",
   "note": "Read-only against production. Levels: A offline, B mainnet read/simulation, C fork, D mainnet settlement.",
   "claims": [
     {
@@ -18,9 +18,9 @@
       "claim": "Reference value (CoinGecko) is shown next to accessible value (live Jupiter quotes) with provenance",
       "ok": true,
       "proof": {
-        "referenceTotalMicroUsd": "4456202",
-        "accessibleMicroUsd": "3899998",
-        "naiveSpotMicroUsd": "4456202",
+        "referenceTotalMicroUsd": "4355128",
+        "accessibleMicroUsd": "3901397",
+        "naiveSpotMicroUsd": "4355128",
         "completeness": "partial",
         "provenance": [
           "helius",
@@ -49,9 +49,9 @@
           "symbol"
         ],
         "price": {
-          "usd": "56077444324550626000e-18",
-          "updatedAt": "2026-12-11T20:38:28.000Z",
-          "change24hPct": -5.050307629916274
+          "usd": "56010898437220070000e-18",
+          "updatedAt": "2026-12-11T20:46:11.000Z",
+          "change24hPct": -5.048864624523848
         }
       }
     },
@@ -92,7 +92,7 @@
     },
     {
       "level": "D",
-      "claim": "A DIRECT USDC payment prepared by TALLY settled on Solana mainnet and finalized with the exact amount (swap and Earn execution are NOT verified on mainnet)",
+      "claim": "A DIRECT USDC payment prepared by TALLY settled on Solana mainnet and finalized with the exact amount (see the separate swap and Earn claims)",
       "ok": true,
       "proof": {
         "signature": "2K4iekqNe18R92AnsuCJu1J7ioGp2NPPBse67b9CNSbpgkksuJpbVkhtxHRR6KYmVD3mRQ35L6JqMCQNjBpuSg3J",
@@ -105,7 +105,7 @@
     },
     {
       "level": "D",
-      "claim": "A 0.1 USDC Jupiter Lend deposit and its full withdrawal prepared by TALLY settled on Solana mainnet and finalized; shares minted equal shares redeemed (swap-and-settle payments are NOT verified on mainnet)",
+      "claim": "A 0.1 USDC Jupiter Lend deposit and its full withdrawal prepared by TALLY settled on Solana mainnet and finalized; shares minted equal shares redeemed (see the separate swap claim)",
       "ok": true,
       "proof": {
         "depositSignature": "2Bttvm2dYWJsGkLkLy1hcy6zDPP3FyWaEwkTrBv2WKrWAyEfcXvHgEzi9DcCQFmC8NRoAj6N9647wcRHd6D4aUYP",
@@ -114,6 +114,20 @@
         "usdcReturnedBase": "99998",
         "shares": "93211",
         "source": "evidence/mainnet-earn-verification.json (independent RPC read)"
+      }
+    },
+    {
+      "level": "D",
+      "claim": "A SOL-funded atomic swap-and-settle payment prepared by TALLY settled on Solana mainnet and finalized: the recipient received exactly the requested USDC and the payer kept the conversion surplus (other input tokens are NOT verified on mainnet)",
+      "ok": true,
+      "proof": {
+        "signature": "4kNeADk8juBFzwtCJ4sQHDHbeNv9yQVrfktwCTTjzkxEJYnMcgWtSzdL6LcYrsjZnHQa6Zsixr9qQ2r3y2KAexoB",
+        "slot": 480339731,
+        "recipientDeltaBase": "100000",
+        "payerRetainedSurplusBase": "1399",
+        "solInputLamports": "1809844",
+        "networkFeeLamports": "11677",
+        "source": "evidence/mainnet-swap-payment-verification.json (independent RPC read)"
       }
     }
   ]

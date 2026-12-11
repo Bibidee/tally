@@ -3,7 +3,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { baseToDisplay, fiat, microUsdToDisplay, short } from '@/lib/format';
+import { baseToDisplay, baseToFull, fiat, microUsdToDisplay, short } from '@/lib/format';
 import { Banner, Spinner, TokenIcon, errMsg, useLoad } from '@/components/ui';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -16,6 +16,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   const [mint, setMint] = useState(USDC); const [quote, setQuote] = useState<any>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null); const [ack, setAck] = useState(false); const [tx, setTx] = useState<any>(null); const [qr, setQr] = useState(''); const poll = useRef<ReturnType<typeof setInterval> | null>(null);
   const i = inv.data;
+  const [extra, setExtra] = useState<any[]>([]);
   const [aff, setAff] = useState<any>(null); const [affBusy, setAffBusy] = useState(false); const [affErr, setAffErr] = useState<string | null>(null);
   async function checkAfford() { setAffBusy(true); setAffErr(null); try { setAff(await s.call(`/v1/affordability?currency=${s.currency}`, { method: 'POST', body: { invoiceId: id, payer: s.address } })); } catch (e) { setAffErr(errMsg(e)); } finally { setAffBusy(false); } }
   useEffect(() => { if (typeof window !== 'undefined') QRCode.toDataURL(location.href, { margin: 1, width: 192 }).then(setQr).catch(() => undefined); }, [id]);
@@ -69,8 +70,12 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   if (inv.err || !i) return <><h1>Payment request</h1><Banner kind="bad">{inv.err ?? 'Payment request not found.'}</Banner></>;
   const settled = ['confirmed', 'finalized'].includes(i.state); const open = ['pending', 'quoted'].includes(i.state);
   const need = i.usdcBase ?? i.terms?.indicativeUsdcBase;
-  const options: any[] = [{ mint: USDC, symbol: 'USDC', decimals: 6, imageUrl: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.imageUrl ?? null, balanceBase: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.balanceBase ?? '0' }, ...(wal.data?.holdings ?? []).filter((h: any) => h.mint !== USDC && h.status === 'quoted')];
+  const baseOptions: any[] = [{ mint: USDC, symbol: 'USDC', decimals: 6, imageUrl: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.imageUrl ?? null, balanceBase: wal.data?.holdings?.find((h: any) => h.mint === USDC)?.balanceBase ?? '0' }, ...(wal.data?.holdings ?? []).filter((h: any) => h.mint !== USDC && h.status === 'quoted')];
+  // Any asset the person picks (from the list, or via "Use X" on a sized candidate) must appear in the selector, even if it was not in the initial quoted holdings.
+  const options: any[] = [...baseOptions, ...[...extra, ...(wal.data?.holdings ?? []).filter((h: any) => h.mint === mint)].filter((o: any) => !baseOptions.some(b => b.mint === o.mint)).filter((o: any, k: number, arr: any[]) => arr.findIndex(x => x.mint === o.mint) === k)];
+  const surplus = (out: string, need: string) => { const x = BigInt(out) - BigInt(need); return x > 0n ? x : 0n; };
   const d = quote?.disclosure;
+  const inAsset = options.find(o => o.mint === d?.inputMint);
   return (<>
     <h1>{i.title}</h1>
     <div className="card"><div className="row between"><div><div className="muted small">Recipient receives exactly</div><div className="big">{i.mode === 'usdc_fixed' ? baseToDisplay(i.usdcBase, 6, 6) : need ? '≈ ' + baseToDisplay(need, 6, 2) : 'n/a'} USDC</div>
@@ -94,19 +99,21 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
           <div className="row actions" style={{ marginTop: '.6rem' }}><button className="btn secondary sm" onClick={checkAfford} disabled={affBusy}>{affBusy ? 'Checking live quotes…' : 'Check what can pay this exact amount'}</button></div>
           {affErr && <Banner kind="warn">{affErr}</Banner>}
           {aff && (<div className="afford" aria-live="polite"><p className="small"><strong>{aff.summary}</strong></p>
-            <ul className="small afford">{aff.candidates.map((c: any) => (<li key={c.mint}><TokenIcon symbol={c.symbol} imageUrl={c.imageUrl} size={28} /><span className="afford-body"><strong>{c.symbol}</strong>: {c.class === 'direct' ? 'pays directly, no conversion' : c.class === 'individually_fundable' ? `pay at most ${baseToDisplay(c.maxInputBase, c.decimals, 6)} ${c.symbol} (CoinGecko reference ${microUsdToDisplay(c.referenceCostMicroUsd)}, overhead ${microUsdToDisplay(c.overheadMicroUsd ?? '0')})` : c.class === 'insufficient' ? 'not enough on its own' : 'cannot be sized right now'}
+            <ul className="small afford">{aff.candidates.map((c: any) => (<li key={c.mint}><TokenIcon symbol={c.symbol} imageUrl={c.imageUrl} size={28} /><span className="afford-body"><strong>{c.symbol}</strong>: {c.class === 'direct' ? 'pays directly, no conversion' : c.class === 'individually_fundable' ? `pay at most ${baseToFull(c.maxInputBase, c.decimals)} ${c.symbol} (CoinGecko reference ${microUsdToDisplay(c.referenceCostMicroUsd)}, overhead ${microUsdToDisplay(c.overheadMicroUsd ?? '0')})` : c.class === 'insufficient' ? 'not enough on its own' : 'cannot be sized right now'}
               {c.afterPayment && <span className="muted">After paying you would have {microUsdToDisplay(c.afterPayment.accessibleMicroUsd)} against {microUsdToDisplay(c.afterPayment.upcomingCommitmentsMicroUsd)} of bills due in 30 days{c.afterPayment.commitmentsStillCovered ? '' : ' (would not cover them)'}</span>}
-              {(c.class === 'direct' || c.class === 'individually_fundable') && <> <button className="linklike" onClick={() => { setMint(c.mint); setQuote(null); }}>Use {c.symbol}</button></>}</span></li>))}</ul>
+              {(c.class === 'direct' || c.class === 'individually_fundable') && <> <button className="linklike" onClick={() => { setExtra(p => p.some(o => o.mint === c.mint) ? p : [...p, { mint: c.mint, symbol: c.symbol, decimals: c.decimals, imageUrl: c.imageUrl, balanceBase: c.balanceBase }]); setMint(c.mint); setQuote(null); }}>Use {c.symbol}</button></>}</span></li>))}</ul>
             <p className="hint">{aff.notes[0]}</p></div>)}
           <div className="row actions" style={{ marginTop: '.8rem' }}><button className="btn" onClick={getQuote} disabled={busy}>{busy && !quote ? 'Preparing…' : 'Review payment'}</button></div>
           {err && <Banner kind="bad">{err}</Banner>}{rec && <div className="recover"><span>{rec.text}</span>{rec.action === 'quote' && <button className="btn sm" onClick={getQuote} disabled={busy}>Get a fresh quote</button>}{rec.action === 'status' && <button className="btn sm" onClick={() => inv.reload()}>Check status</button>}{rec.action === 'asset' && <span className="small muted">Pick a different asset above.</span>}</div>}</div>)}
       {quote && d && (<div className="card" aria-live="polite"><h2 style={{ marginTop: 0 }}>Review before you sign</h2>
         <dl className="kv"><dt>Recipient gets</dt><dd><strong>{baseToDisplay(quote.requiredUsdcBase, 6, 6)} USDC</strong> (exact)</dd>
-          <dt>You pay at most</dt><dd><strong>{d.inputMint === USDC ? baseToDisplay(d.maxInputBase, 6, 6) + ' USDC' : baseToDisplay(d.maxInputBase, options.find(o => o.mint === d.inputMint)?.decimals ?? 9, 6) + ' ' + (options.find(o => o.mint === d.inputMint)?.symbol ?? '')}</strong></dd>
+          <dt>You pay at most</dt><dd><strong>{d.inputMint === USDC ? baseToFull(d.maxInputBase, 6) + ' USDC' : baseToFull(d.maxInputBase, inAsset?.decimals ?? 9) + ' ' + (inAsset?.symbol ?? 'tokens')}</strong></dd>
           <dt>Route</dt><dd>{d.route}</dd>{d.priceImpactPct && <><dt>Price impact</dt><dd>{(Number(d.priceImpactPct) * 100).toFixed(3)}%</dd></>}
           <dt>Slippage protection</dt><dd>{d.slippageBps / 100}%, enforced on-chain</dd><dt>Network fee (est.)</dt><dd>{(d.networkFeeLamportsEst / 1e9).toFixed(6)} SOL</dd>
-          {d.ataRentLamportsEst > 0 && <><dt>Account rent (est.)</dt><dd>{(d.ataRentLamportsEst / 1e9).toFixed(6)} SOL</dd></>}
-          {BigInt(d.excessUsdcBase) > 0n && <><dt>Possible extra USDC to recipient</dt><dd>up to {baseToDisplay(d.excessUsdcBase, 6, 6)}</dd></>}</dl>
+          {(d.recipientRentLamports ?? 0) > 0 && <><dt>Recipient account rent</dt><dd>{(d.recipientRentLamports / 1e9).toFixed(6)} SOL, one-time, not refunded (the recipient has no USDC account yet)</dd></>}
+          {(d.payerAccountRentLamports ?? 0) > 0 && <><dt>Your new USDC account</dt><dd>{(d.payerAccountRentLamports / 1e9).toFixed(6)} SOL deposit that stays yours and can be reclaimed by closing the account</dd></>}
+          {(d.recipientRentLamports ?? 0) === 0 && (d.payerAccountRentLamports ?? 0) === 0 && <><dt>Account rent</dt><dd>none: the needed USDC accounts already exist</dd></>}
+          {d.inputMint !== USDC && <><dt>Conversion surplus (stays with you)</dt><dd>about {baseToDisplay(surplus(d.expectedOutBase, d.requiredUsdcBase), 6, 6)} USDC expected (at least {baseToDisplay(surplus(d.minOutBase, d.requiredUsdcBase), 6, 6)}). The recipient gets exactly {baseToDisplay(quote.requiredUsdcBase, 6, 6)} USDC; anything extra from the conversion is returned to your wallet.</dd></>}</dl>
         {(quote.warnings ?? []).map((w: any) => <div key={w.code} className={`banner ${w.severity === 'info' ? 'info' : 'warn'}`} role="alert"><strong>{w.title}.</strong> {w.body}</div>)}
         {needAck && <label className="ackrow"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> <span>I have checked the recipient and amount, and I understand a Solana payment cannot be reversed.</span></label>}
         <Banner kind="info">{quote.notice} {quoteExpired ? 'This quote has expired. Get a fresh review before signing.' : `Quote valid for ${secsLeft}s more. If it runs out, you will review a fresh one.`}</Banner>

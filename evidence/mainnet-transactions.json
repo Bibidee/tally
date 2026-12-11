@@ -1,0 +1,63 @@
+{
+  "kind": "mainnet-transactions",
+  "level": "D",
+  "note": "All four transactions were prepared by TALLY, signed by the owner's wallet, finalized on Solana mainnet, and independently re-read from an RPC node at finalized commitment. Details live in the per-transaction evidence files.",
+  "wallet": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+  "recipientWallet": "DJ9GEBf2vi27hnLsXyMCCg5ZAeC6u6UN9Fokua1nRBZJ",
+  "transactions": [
+    {
+      "n": 1,
+      "kind": "direct USDC payment",
+      "signature": "2K4iekqNe18R92AnsuCJu1J7ioGp2NPPBse67b9CNSbpgkksuJpbVkhtxHRR6KYmVD3mRQ35L6JqMCQNjBpuSg3J",
+      "slot": 480327355,
+      "finalized": true,
+      "err": null,
+      "usdc": "recipient +100000 base units (0.1 USDC), exact",
+      "feeLamports": "80000",
+      "swap": false,
+      "detail": "evidence/mainnet-payment-verification.json"
+    },
+    {
+      "n": 2,
+      "kind": "SOL-funded atomic swap and settlement",
+      "signature": "4kNeADk8juBFzwtCJ4sQHDHbeNv9yQVrfktwCTTjzkxEJYnMcgWtSzdL6LcYrsjZnHQa6Zsixr9qQ2r3y2KAexoB",
+      "slot": 480339731,
+      "finalized": true,
+      "err": null,
+      "usdc": "recipient +100000 exact; payer retained +1399 conversion surplus; venues paid out 101399",
+      "sol": "0.001809844 SOL swapped; network fee 11677 lamports; no rent paid",
+      "feeLamports": "11677",
+      "swap": true,
+      "detail": "evidence/mainnet-swap-payment-verification.json"
+    },
+    {
+      "n": 3,
+      "kind": "Earn deposit (Jupiter Lend)",
+      "signature": "2Bttvm2dYWJsGkLkLy1hcy6zDPP3FyWaEwkTrBv2WKrWAyEfcXvHgEzi9DcCQFmC8NRoAj6N9647wcRHd6D4aUYP",
+      "slot": 480337997,
+      "finalized": true,
+      "err": null,
+      "usdc": "wallet -100000, shares +93211",
+      "feeLamports": "80000",
+      "detail": "evidence/mainnet-earn-verification.json"
+    },
+    {
+      "n": 4,
+      "kind": "Earn full withdrawal",
+      "signature": "YPCopPpLPrRGLo2kw1PAgryQN3NTauKb6o8boqSLBS2uCaQ55rHtEmztySVutYRpdyX39tbEDsa9yz6Ga3FSjBD",
+      "slot": 480338381,
+      "finalized": true,
+      "err": null,
+      "usdc": "wallet +99998, shares -93211 (0 left)",
+      "feeLamports": "80000",
+      "detail": "evidence/mainnet-earn-verification.json"
+    }
+  ],
+  "recipientBalanceAfterBothPaymentsBase": "200000",
+  "recipientBalanceNote": "0.20 USDC = the direct 0.1 USDC payment plus the SOL-funded 0.1 USDC payment",
+  "notVerified": [
+    "partial Earn withdrawal",
+    "swap payments from tokens other than SOL",
+    "wallets and amounts beyond these transactions"
+  ]
+}

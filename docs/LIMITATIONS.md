@@ -5,7 +5,8 @@
 | Provider keys (CoinGecko, Helius, Jupiter, Privy) | **Validated live** (`evidence/provider-validation.json`) |
 | Valuation / CoinGecko intelligence on real wallets | **Live, verified in browser and API** |
 | Mainnet payment | Built + **simulated live** against mainnet; **not broadcast** by this build |
-| Swap + settlement, rollback, adversarial | **Executed on a Surfpool fork** of mainnet, *not* mainnet settlement |
+| SOL-funded swap + settlement (0.1 USDC) | **Settled and finalized on mainnet** (level D, `evidence/mainnet-swap-payment-verification.json`) |
+| Swaps from other tokens, rollback, adversarial | **Executed on a Surfpool fork** of mainnet, *not* mainnet settlement |
 | Earn deposit and full withdrawal (0.1 USDC) | **Settled and finalized on mainnet** (level D, `evidence/mainnet-earn-verification.json`). Partial withdrawal and other amounts are not verified |
 | Privy onboarding | Server side **tested** (ES256 tokens against a local JWKS, embedded vs external wallet linking, audience/issuer/expiry/foreign-key rejection). The Privy iframe, email OTP and in-browser signing UI are **not automated** (sandbox blocks Privy hosts); a human sign-in on the production site worked during development |
 | Cloudflare Worker + Vercel production deployment | Deployed from `main`; see PROGRESS.md |

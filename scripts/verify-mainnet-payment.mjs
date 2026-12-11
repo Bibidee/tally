@@ -21,7 +21,7 @@ const out = {
   slot: tx.slot, blockTime: tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null, confirmationStatus: st.value?.[0]?.confirmationStatus ?? null, err: tx.meta.err, feeLamports: String(tx.meta.fee),
   payer, usdcDeltasBase: moved, recipient, recipientDeltaBase: recipient ? (deltas[recipient] ?? 0n).toString() : null,
   expectedAmountBase: process.env.AMOUNT_BASE ?? null, exactSettlement: process.env.AMOUNT_BASE && recipient ? (deltas[recipient] ?? 0n).toString() === process.env.AMOUNT_BASE : null,
-  instructionPrograms: ixs.map(i => i.program), swapPresent: ixs.some(i => i.program === 'JUP6LkbZbjS1jKKw8UXoRqFd6sERbvMnP9xrAV5tRDEv'), earnPresent: false,
+  instructionPrograms: ixs.map(i => i.program), swapPresent: ixs.some(i => i.program === 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'), earnPresent: false,
   walletGuardInstructions: lh.map(i => ({ discriminator: i.disc, dataLen: i.dataLen, accountCount: i.accounts })),
   guardPositions: ixs.map((i, k) => (i.program === LIGHTHOUSE ? k : null)).filter(k => k !== null), instructionCount: ixs.length,
 };

@@ -1,0 +1,58 @@
+{
+  "kind": "mainnet-swap-payment-verification",
+  "signature": "4kNeADk8juBFzwtCJ4sQHDHbeNv9yQVrfktwCTTjzkxEJYnMcgWtSzdL6LcYrsjZnHQa6Zsixr9qQ2r3y2KAexoB",
+  "verifiedAt": "2026-12-11T20:45:58.237Z",
+  "source": "Helius getTransaction + getTokenAccountsByOwner at finalized commitment (independent of TALLY's database)",
+  "slot": 480339731,
+  "blockTime": "2026-12-11T20:40:15.000Z",
+  "confirmationStatus": "finalized",
+  "err": null,
+  "computeUnitsConsumed": 202200,
+  "payer": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+  "recipient": "DJ9GEBf2vi27hnLsXyMCCg5ZAeC6u6UN9Fokua1nRBZJ",
+  "swapPresent": true,
+  "expectedAmountBase": "100000",
+  "recipientDeltaBase": "100000",
+  "exactSettlement": true,
+  "recipientBalanceBeforeBase": "100000",
+  "recipientBalanceAfterBase": "200000",
+  "recipientBalanceNowFinalizedBase": "200000",
+  "payerUsdcDeltaBase": "1399",
+  "conversionSurplusRetainedByPayerBase": "1399",
+  "usdcLeavingVenuesBase": "101399",
+  "usdcAcquiredByTransactionBase": "101399",
+  "payerSolDeltaLamports": "-1821521",
+  "networkFeeLamports": "11677",
+  "solInputLamports": "1809844",
+  "solInputSol": "0.001809844",
+  "payerSolAccountingNote": "payerSolDelta = -(solInput + networkFee) exactly, so no account rent was paid or locked by the payer",
+  "rentPaidByPayerLamports": "0",
+  "accountsCreatedInTransaction": 0,
+  "idempotentCreateInstructions": 3,
+  "instructionPrograms": [
+    "ComputeBudget111111111111111111111111111111",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "11111111111111111111111111111111",
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+    "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"
+  ],
+  "walletGuardInstructions": [
+    {
+      "discriminator": 6,
+      "dataLen": 26,
+      "accountCount": 1
+    },
+    {
+      "discriminator": 10,
+      "dataLen": 27,
+      "accountCount": 1
+    }
+  ],
+  "instructionCount": 11
+}

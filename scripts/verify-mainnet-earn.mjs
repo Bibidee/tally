@@ -23,7 +23,7 @@ const out = {
   payerShareDeltas: deltas.filter(d => d.owner === payer && d.mint !== USDC).map(d => ({ mint: d.mint, deltaBase: d.deltaBase, decimals: d.decimals })),
   payerPostBalancesBase: Object.values(post).filter(b => b.owner === payer).map(b => ({ mint: b.mint, amountBase: b.amount.toString() })),
   allTokenDeltas: deltas, lendProgramInvoked: ixs.some(i => i.program === LEND) || keys.includes(LEND),
-  instructionPrograms: ixs.map(i => i.program), swapPresent: ixs.some(i => i.program === 'JUP6LkbZbjS1jKKw8UXoRqFd6sERbvMnP9xrAV5tRDEv'),
+  instructionPrograms: ixs.map(i => i.program), swapPresent: ixs.some(i => i.program === 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'),
   walletGuardInstructions: ixs.filter(i => i.program === LIGHTHOUSE).map(i => ({ discriminator: i.disc, dataLen: i.dataLen, accountCount: i.accounts })), instructionCount: ixs.length,
 };
 console.log(JSON.stringify(out, null, 2));

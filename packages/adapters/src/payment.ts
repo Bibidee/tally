@@ -15,6 +15,8 @@ export interface PreparedPayment {
   disclosure: {
     inputMint: string; maxInputBase: string; minOutBase: string; expectedOutBase: string; requiredUsdcBase: string; excessUsdcBase: string;
     route: string; priceImpactPct: string | null; networkFeeLamportsEst: number; ataRentLamportsEst: number; lookupTables: number; slippageBps: number;
+    /** Rent facts from the accounts as they exist now (not from instruction counts): CreateIdempotent on an existing account costs nothing. */
+    recipientAccountExists: boolean; recipientRentLamports: number; payerUsdcAccountExists: boolean; payerAccountRentLamports: number;
   };
   simulation: { ok: boolean; err: unknown; unitsConsumed?: number };
 }
@@ -76,12 +78,14 @@ export async function preparePaymentOnce(a: {
   const ok = !sim.value.err;
   if (ok) assertSimulatedEffects(sim.value.accounts, pre, a, spec, inAta, report.priorityFeeLamports);
   const b = body as JupBuildResponse | null;
+  const rent = Number(TOKEN_ACCOUNT_RENT_LAMPORTS); const payerExists = (pre[1]?.lamports ?? 0n) > 0n, recipientExists = (pre[2]?.lamports ?? 0n) > 0n;
+  const recipientRent = recipientExists ? 0 : rent, payerRent = payerExists ? 0 : rent, rentNew = recipientRent + payerRent; // only accounts that do not exist yet are charged
   return {
     spec, messageB64, unsignedTxB64,
     blockhash: bh.blockhash, lastValidBlockHeight: bh.lastValidBlockHeight, report, simulation: { ok, err: sim.value.err, unitsConsumed: sim.value.unitsConsumed },
     disclosure: { inputMint: a.inputMint, maxInputBase: spec.maxInputBase.toString(), minOutBase: spec.minOutBase.toString(), expectedOutBase: b ? b.outAmount : spec.requiredUsdcBase.toString(),
       requiredUsdcBase: spec.requiredUsdcBase.toString(), excessUsdcBase: (spec.minOutBase - spec.requiredUsdcBase).toString(), route: b ? routeLabel(b) : 'Direct USDC transfer',
-      priceImpactPct: b?.priceImpactPct ?? null, networkFeeLamportsEst: Number(5000n + report.priorityFeeLamports), ataRentLamportsEst: report.ataCreations * 2_039_280, lookupTables: tables.length, slippageBps: a.slippageBps },
+      priceImpactPct: b?.priceImpactPct ?? null, networkFeeLamportsEst: Number(5000n + report.priorityFeeLamports), ataRentLamportsEst: rentNew, recipientAccountExists: recipientExists, recipientRentLamports: recipientRent, payerUsdcAccountExists: payerExists, payerAccountRentLamports: payerRent, lookupTables: tables.length, slippageBps: a.slippageBps },
   };
 }
 

@@ -106,14 +106,23 @@ flowchart LR
 
 | Suite | Result | What it proves |
 |---|---|---|
-| Offline (`npm test`) | 295 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
+| Offline (`npm test`) | 299 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
 | Live (`npm run test:live`) | 10 passing | Real providers, payment **simulated** against mainnet, nothing broadcast; level B |
 | Surfpool fork (`npm run test:fork`) | 7 passing, Surfpool 1.9.0 | Settlement on a **local fork of mainnet state**; not mainnet; level C |
 | Earn CPU probe | 7 passing | Measurement harness |
 | Production journey | 13/13 | Throwaway keypair, no funds, nothing broadcast |
 | Production responsive e2e | 50/50 | Signed-out and demo views, mobile and desktop |
 
-**Level D (mainnet settlement) exists for two cases: a direct 0.1 USDC payment, and a 0.1 USDC Jupiter Lend (Earn) deposit with its full withdrawal.** The payment, signature `2K4iek…puSg3J`, finalized at slot 480327355 with the recipient receiving exactly 100000 base units (independently re-read from an RPC node; see `evidence/mainnet-payment-verification.json`). The Earn pair (deposit `2Bttvm…D4aUYP`, withdrawal `YPCopP…3FSjBD`; full signatures in `evidence/mainnet-earn-verification.json`) was independently re-read at finalized commitment: the deposit moved exactly 100000 USDC base units out of the wallet and minted 93211 shares (slot 480337997); the full withdrawal redeemed all 93211 shares, leaving 0, and returned 99998 base units (slot 480338381). Network fee was 80000 lamports per transaction. **Swap-and-settle payments have not settled on mainnet through TALLY** and are evidenced only by mainnet simulation (B) and fork execution (C). Fork execution and simulation are never presented as settlement. See [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/TESTING.md](docs/TESTING.md) and `evidence/`.
+**Level D (mainnet settlement): four finalized mainnet transactions, all prepared by TALLY and independently re-read from an RPC node** (`evidence/mainnet-transactions.json`):
+
+| # | Transaction | Slot | Verified effect |
+|---|---|---|---|
+| 1 | Direct USDC payment `2K4iek…puSg3J` | 480327355 | recipient +100000 base units (0.1 USDC), exact |
+| 2 | SOL-funded atomic swap and settlement `4kNeAD…KexoB` | 480339731 | 0.001809844 SOL swapped into 101399 base units of USDC: recipient +100000 exact, **payer kept the 1399 surplus**, network fee 11677 lamports, no rent paid; recipient balance 0.2 USDC afterwards |
+| 3 | Earn deposit `2Bttvm…D4aUYP` | 480337997 | wallet USDC -100000, shares +93211, fee 80000 lamports |
+| 4 | Earn full withdrawal `YPCopP…3FSjBD` | 480338381 | shares -93211 (0 left), USDC +99998, fee 80000 lamports |
+
+Per-transaction detail: `evidence/mainnet-payment-verification.json`, `evidence/mainnet-swap-payment-verification.json`, `evidence/mainnet-earn-verification.json`. **Not verified on mainnet:** swap payments funded by tokens other than SOL, partial Earn withdrawals, and other wallets or amounts. Fork execution and simulation are never presented as settlement. See [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/TESTING.md](docs/TESTING.md) and `evidence/`.
 
 ## Run it locally
 
@@ -141,7 +150,7 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 ## Honest limitations
 
-- Mainnet settlement is verified for one direct USDC payment and one Earn deposit plus full withdrawal (0.1 USDC each, one wallet). Swap-and-settle payments remain unverified on mainnet, as do partial withdrawals and amounts or wallets beyond those transactions. The Earn deposit refusal seen earlier was diagnosed from the production audit log (the wallet added 11 guards; a fixed cap of 8 refused it) and corrected.
+- Mainnet settlement is verified for four transactions from one wallet: a direct USDC payment, a SOL-funded swap payment, an Earn deposit and a full withdrawal (about 0.1 USDC each). Swap-and-settle is verified for one SOL-funded payment only; other input tokens, partial withdrawals and other wallets or amounts are unverified. The Earn deposit refusal seen earlier was diagnosed from the production audit log (the wallet added 11 guards; a fixed cap of 8 refused it) and corrected.
 - The Worker's measured edge CPU (for example wallet analysis p50 7.6 ms, Earn deposit prep p50 about 18 ms) exceeds the 10 ms Cloudflare Free target for some routes; see [docs/CPU.md](docs/CPU.md). Earn withdrawal edge CPU is bounded, not isolated: the production minute that contained the real withdrawal peaked at 36.7 ms (p50 5.4 ms, 7 requests, no errors); Cloudflare does not expose per-request CPU.
 - Signed-in UI journeys were not exercised end to end in this environment; API journeys and signed-out UI were.
 - Surfpool results are a local fork, not mainnet.

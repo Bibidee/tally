@@ -59,7 +59,7 @@ export async function createPaymentQuote(env: Env, a: { invoiceId: string; payer
       .bind(attemptId, 'payment', inv.id, quoteId, a.payer, JSON.stringify(prep.spec, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)), prep.messageB64, digest, prep.blockhash, prep.lastValidBlockHeight, '[]', 'simulated', created, expires, created),
     env.DB.prepare("UPDATE invoices SET state='quoted', updated_at=? WHERE id=? AND state IN ('pending','quoted')").bind(created, inv.id),
   ]);
-  const warnings = await paymentWarnings(env, { invoice: inv, payer: a.payer, usdcBase, ataRentLamportsEst: prep.disclosure.ataRentLamportsEst });
+  const warnings = await paymentWarnings(env, { invoice: inv, payer: a.payer, usdcBase, ataRentLamportsEst: prep.disclosure.recipientRentLamports });
   await audit(env, null, 'quote.created', attemptId, { warnings: warnings.map(w => w.code) });
   return { intentId: attemptId, unsignedTransaction: prep.unsignedTxB64, expiresAt: expires, requiredUsdcBase: usdcBase.toString(), fx, disclosure: prep.disclosure, simulation: prep.simulation, warnings,
     notice: 'Simulation does not guarantee execution. Fees are paid by you; TALLY does not sponsor transactions. The amount is enforced on-chain: the transaction fails atomically if the minimum output is not met.' };
