@@ -10,7 +10,7 @@
       "maxInputBase": "5000000",
       "spentInputBase": "5000000",
       "recipientDeltaBase": "5000000",
-      "signature": "2jqUqvG9wUnFBS7mVvs7M3YTNDsxAv2gbfm7hB4j6665YE2XRPNwEjXWpCqD5hEsEX42a5QY4bNPLqwUNSNRakeR",
+      "signature": "3CPWRek8ijfk75gikkazezd7UmYtBhbdQHQQZ84CnrhFheSBLEbVFMsXEWcabFgmvGhv6e7gkWmA92TRBEmyYzXd",
       "state": "finalized",
       "invoiceState": "confirmed",
       "duplicatePaymentBlocked": true,
@@ -20,43 +20,43 @@
       "name": "SOL swap + settle",
       "inputMint": "So11111111111111111111111111111111111111112",
       "requiredUsdcBase": "7500000",
-      "route": "Whirlpool → Raydium CLMM",
-      "maxInputBase": "135601905",
-      "spentInputBase": "138604790",
+      "route": "Whirlpool",
+      "maxInputBase": "135456795",
+      "spentInputBase": "138441517",
       "recipientDeltaBase": "7500000",
-      "signature": "2p7xH6xb6vjZxoTpUUYufgs7pNqaKJRLnrw3m9SqAEr8RaiVXdEh4ptr5VD9fre4DTB8haiEGs6uQ25TLnj5NfAa",
+      "signature": "Dz7BPZ188faT5gFmoSGa8ZSmfxevijYMcJLx5PH3zMg76pmyg5uYJHzabUiCr8epetKyDZPLCoVVKhftKHPkcP3",
       "state": "finalized",
       "invoiceState": "confirmed",
       "duplicatePaymentBlocked": true,
-      "simulationUnits": 180997
+      "simulationUnits": 172361
     },
     {
       "name": "USDT swap + settle",
       "inputMint": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
       "requiredUsdcBase": "3250000",
-      "route": "Raydium CLMM → Whirlpool → Meteora DLMM",
-      "maxInputBase": "3300829",
-      "spentInputBase": "3300829",
+      "route": "Raydium CLMM → Meteora DLMM",
+      "maxInputBase": "3300652",
+      "spentInputBase": "3300652",
       "recipientDeltaBase": "3250000",
-      "signature": "3D7dX1N1YPLQyqkCCZSEcaWVbT64YquWAc8ZDB53K5d9kv51rQ7FBQVLwq9f7CPnJcnyMKkpLAPSNVod3VNg6ctr",
+      "signature": "B1hYKar9NpzWfXH4muWSyzFL1yTEWie8ubgsSCFuLGfnAWU8okqaDeygRvNctiLm5FqmxH2qsz5TTwZznezqyKc",
       "state": "finalized",
       "invoiceState": "confirmed",
       "duplicatePaymentBlocked": true,
-      "simulationUnits": 201388
+      "simulationUnits": 159645
     },
     {
       "name": "BONK swap + settle",
       "inputMint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
       "requiredUsdcBase": "2000000",
-      "route": "Whirlpool → Meteora DLMM",
-      "maxInputBase": "108407914691",
-      "spentInputBase": "108407914691",
+      "route": "Whirlpool → Raydium CLMM → Meteora DLMM",
+      "maxInputBase": "107760365146",
+      "spentInputBase": "107760365146",
       "recipientDeltaBase": "2000000",
-      "signature": "4kxd5VAk1CqFuPCq4gSyx1GsDkgWzEosuqNjdcnciG9PJzJ7uNAyhZh8yAgeb2vpWcgw5oVzaCPkvKyYf2ahCbEv",
+      "signature": "4kCM4c51vxMLJb8nHWSZrP2C4uzqGUkqMNYLZpkRswB2V5zBie7hvzVyapZRUR6BPcBpMwr3yzvYPwvJwyZSphxD",
       "state": "finalized",
       "invoiceState": "confirmed",
       "duplicatePaymentBlocked": true,
-      "simulationUnits": 150078
+      "simulationUnits": 182441
     },
     {
       "name": "adversarial",
@@ -78,10 +78,10 @@
       "deposited": "20000000",
       "positionAfterDeposit": "19999998",
       "usdcAfterWithdrawAll": "99999998",
-      "depositSignature": "3YKmTqi1UJwG8RcPxZihtHRH5ADd2YYUqnWgsjvYEsQhJuK8S8eJFr3V5tQRQXxhMwahxTTLUH6so6bjGTHCW2Mb",
-      "withdrawSignature": "63v7Ydb9SyddPd3En3LXUuJA4a1hE9w3K5dpTgs3LNCAYhk8uiQYWvhP6Yz8s1jnWcfw3miXDPiBqqgZNvbYFyP6"
+      "depositSignature": "5Mrpe4GeJCBk8F7aEJEWh9stGQSoA2o6xv1ewRbZedEjW2MArNaFC7wH2ucdyLjN7HjADS6fhnDhpURYrVEJqs4f",
+      "withdrawSignature": "4RddSFptFXeRxMniZb7PJYJHM6AZVyxBbipyV6mMgwXimujpJGrS3xGTiw2owALXLyUSUGeLzWHeDoxexkmEuDRs"
     }
   ],
   "surfpoolVersion": "1.9.0",
-  "generatedAt": "2026-12-11T19:36:52.082Z"
+  "generatedAt": "2026-12-11T19:49:03.473Z"
 }
