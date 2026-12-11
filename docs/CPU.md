@@ -127,3 +127,6 @@ A funded wallet completed a 0.1 USDC deposit (20:34:00Z) and a full withdrawal (
 
 ### Still not measured
 Per-request edge CPU for the withdrawal alone and for a partial withdrawal; a clean isolated figure needs a repeat with one withdrawal per minute window, which needs a funded wallet (see `docs/OWNER_ACTIONS.md` section 3). Cold versus warm isolate CPU cannot be separated with the analytics API.
+
+
+_Note:_ the earlier statement that partial and full withdrawal were not measured on the edge is superseded: they were later bounded (production minute max 36.7 ms, p50 5.4 ms; not isolated per route).

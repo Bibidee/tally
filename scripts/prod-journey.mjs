@@ -26,7 +26,7 @@ const alg = await call(`/v1/bills/${m.body.id}/allocations`, {}, T); const alc =
 rec('earmark create, read back, clear', al.status === 200 && alg.body.items.length === 1 && alc.status === 200, [al.status, alg.body?.items?.length]);
 const due = plus(2); const p1 = await call(`/v1/bills/${w.body.id}/paid`, { method: 'POST', json: { expectedDueDate: due } }, T); const p2 = await call(`/v1/bills/${w.body.id}/paid`, { method: 'POST', json: { expectedDueDate: due } }, T);
 rec('recurring bill rolls forward once; a stale repeat is refused', p1.status === 200 && p1.body.recurring && p2.status === 409, { next: p1.body?.nextDueDate, repeat: p2.status });
-const inv = await call('/v1/invoices', { method: 'POST', json: { title: 'Journey test 5 USDC', recipient: me, mode: 'usdc_fixed', usdcBase: '5000000', expiresInSeconds: 600 } }, T);
+const inv = await call('/v1/invoices', { method: 'POST', json: { title: 'Journey test 1 USDC', recipient: me, mode: 'usdc_fixed', usdcBase: '1000000', expiresInSeconds: 600 } }, T);
 rec('create payment request', inv.status === 201, inv.status); const id = inv.body?.id;
 const pay = await call(`/v1/pay/${id}`); rec('pay page data (state, notice, no recovery lock)', pay.status === 200 && pay.body.state && pay.body.recovery === null, pay.body?.state);
 const aff = await call('/v1/affordability?currency=usd', { method: 'POST', json: { invoiceId: id, payer: PAYER } }, T);

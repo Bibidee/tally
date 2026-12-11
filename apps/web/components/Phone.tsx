@@ -52,7 +52,7 @@ export const ScreenEarn = () => (<div className="p-body"><Status />
 /** Hero phone: cycles through real flow states with a pop-in toast. */
 export function HeroPhone() {
   const screens = [<ScreenMoney key="m" />, <ScreenPay key="p" />, <ScreenReview key="r" />, <ScreenDone key="d" />];
-  const toasts = ['Gap spotted: −$271.60', '3 assets can cover it', 'Exact amount guaranteed', 'Verified on-chain ✓'];
+  const toasts = ['Gap spotted: −$271.60', '3 assets can cover it', 'Exact amount enforced', 'Verified on-chain ✓'];
   const [i, setI] = useState(0);
   useEffect(() => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const t = setInterval(() => setI(x => (x + 1) % 4), 3600); return () => clearInterval(t); }, []);
   return (<div className="hp"><PhoneFrame label="Animated example of the TALLY app flow, sample data"><div key={i} className="p-swap">{screens[i]}</div></PhoneFrame>

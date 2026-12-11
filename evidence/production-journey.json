@@ -1,6 +1,6 @@
 {
   "kind": "production-api-journey",
-  "at": "2026-12-10T10:20:13.717Z",
+  "at": "2026-12-11T23:23:18.096Z",
   "note": "Throwaway keypair; no funds; nothing broadcast; payer address is a public funded wallet used read-only for quotes.",
   "steps": [
     {
@@ -45,7 +45,7 @@
       "name": "recurring bill rolls forward once; a stale repeat is refused",
       "ok": true,
       "detail": {
-        "next": "2026-12-19",
+        "next": "2026-12-20",
         "repeat": 409
       }
     },
@@ -64,15 +64,15 @@
       "ok": true,
       "detail": {
         "status": 200,
-        "summary": "5 assets can fund this on their own.",
+        "summary": "1 asset can fund this on their own.",
         "candidates": [
           "USDC:direct",
-          "SOL:individually_fundable",
-          "EURC:individually_fundable",
-          "JUP:individually_fundable",
-          "SCY:individually_fundable"
+          "SGOLD:insufficient",
+          "SOL:insufficient",
+          "DOOD:insufficient",
+          "FLIPGG:insufficient"
         ],
-        "commitments": "57324670"
+        "commitments": "57307965"
       }
     },
     {

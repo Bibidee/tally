@@ -1,5 +1,10 @@
 # Progress
 
+## Current status (documentation audit, supersedes older notes below)
+Offline 373, live 11, fork 7, responsive 50/50, production API 13/13, goals-and-alerts 12/12, monitor probe passed; six finalized mainnet transactions (`docs/EVIDENCE.md`). Older entries below are history: statements such as "Level D remains absent", "first real mainnet payment not verified", "signed-in UI journeys not exercised", or older test counts are **superseded**. Still open: CPU targets, owner security actions, Phantom review, non-SOL mainnet swaps, cross-device automated signing.
+
+---
+
 Final state of `main` (see git log for the exact commit). Evidence levels are defined in `docs/EVIDENCE.md`: A offline, B mainnet simulation, C Surfpool fork execution, D real mainnet settlement.
 
 ## Done and verified

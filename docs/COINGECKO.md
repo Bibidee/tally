@@ -13,3 +13,7 @@
 data hides figures rather than guessing ("unknown is not zero"). Attribution is shown in the footer and on data screens. Budget:
 500 rpm / 500k credits per month; TTL cache, in-flight dedupe, 429 backoff, and a bounded evidence fan-out per load.
 `onchain/address/.../portfolio` returned 404 on the entitled plan, so balances come from Helius and valuation from CoinGecko.
+
+
+## On-chain price fallback and shared resolver
+Tokens absent from the main price feed fall back to `/onchain/simple/networks/solana/token_price/{addresses}` (up to 30 per call). These prices carry no timestamp and are labelled a rough reference. `CoinGeckoClient.resolvePrices` is shared by portfolio, affordability and payment preparation. Unknown stays unknown, never zero. Quote-based accessible values are estimates, not guaranteed proceeds.

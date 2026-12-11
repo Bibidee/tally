@@ -21,7 +21,7 @@ NEW_COINGECKO_API_KEY=... NEW_JUPITER_API_KEY=... NEW_HELIUS_API_KEY=... NEW_PRI
 (cd apps/api && npx wrangler deploy)
 curl -s https://tally-api.tally-fin-9677b8c0.workers.dev/v1/health        # ok:true, helius.ok, coingecko.ok
 ```
-Then re-run the read-only live suite with the new keys exported: `npm run test:live` (10 tests must pass). Only after that, revoke the old keys (rows 1 to 5).
+Then re-run the read-only live suite with the new keys exported: `npm run test:live` (11 tests must pass). Only after that, revoke the old keys (rows 1 to 5).
 
 ## 2. Verify by hand what cannot be automated from the build environment
 Use a fresh browser profile. Do not use a wallet holding more than you are willing to test with.
@@ -56,3 +56,10 @@ Jupiter developer support has said there are no restrictions on Nigerian users o
 ## 6. Optional hygiene
 - [ ] In Cloudflare, set a billing alert even though the plan is Free.
 - [ ] Rotate the Privy test-account credentials if they were shared; enable test accounts only while you run `npm run test:e2e:login`.
+
+
+## Status update (documentation audit)
+* **Done:** the first real mainnet payment and the Earn flows (six finalized transactions, `docs/EVIDENCE.md`). Mobile manual checks reported by the owner supersede the original manual checklist items for external-wallet signing, payments, Earn, affordability, warnings, analysis, currency switching and CSV.
+* **Still untested:** embedded-wallet signing, ordinary email delivery, an iOS/Android wallet matrix.
+* **Still open (owner):** submit the Phantom review form; rotate credentials that were pasted into chat; delete the old Cloudflare `tally-deploy` token; clean up stale Privy origins.
+* **New:** capture genuine authenticated screenshots of Plan, goals and alerts from a signed-in session.

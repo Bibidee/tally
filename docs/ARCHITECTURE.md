@@ -21,9 +21,15 @@ Browser (Next.js, Privy)  ──Bearer Privy JWT──▶  Cloudflare Worker (Ho
 Jupiter Lend USDC (fToken `9BEc…2D`). Rates and withdrawable liquidity from the Jupiter Earn API, cross-checked on-chain via the SDK.
 Deposit by amount; **full exit redeems all shares** (fork test found that withdrawing the rounded-down asset amount can exceed held shares).
 
-## Data model (D1, 15 tables)
+## Data model (D1, 22 tables, migrations 0001 to 0005)
 users, wallet_links, preferences, auth_challenges, sessions, bills, bill_allocations, invoices, quote_snapshots, payment_attempts,
-transaction_receipts, invoice_exceptions, market_observations, notification_events, audit_events, rate_limits (`migrations/0001_init.sql`).
+transaction_receipts, invoice_exceptions, market_observations, notification_events, audit_events, rate_limits (`0001_init.sql`: 16 tables). `0002` adds invoice reservation, `0003` the bill anchor date, `0004` `conversion_checks`, `0005` `goals`, `goal_allocations`, `plan_alerts`, `plan_baselines`, `plan_monitor` plus `dedupe_key` and `resolved_at` on `notification_events`.
+
+## Scheduled work
+Two Cron triggers: `*/5 * * * *` reconciles pending payment attempts; `3,18,33,48 * * * *` runs the bounded coverage monitor (at most 2 recently active users per tick, `PLAN_MONITOR=off` disables it). See `docs/GOALS_ALERTS.md`.
+
+## Prices
+One shared resolver (`CoinGeckoClient.resolvePrices`: main feed, then on-chain fallback for unlisted mints) feeds portfolio, affordability and payment preparation. Wallet analysis is cached briefly; Activity offers a CSV statement export.
 
 ## Auth
 Privy users: RS/ES256 JWT verified locally against the app JWKS; linked Solana wallets read server-side with the app secret.
