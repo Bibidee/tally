@@ -4,7 +4,7 @@ import { MAINNET, MAX_PAYMENT_USDC_BASE, QUOTE_TTL_SECONDS } from '@tally/contra
 import { preparePayment, prepareEarn, RpcError } from '@tally/adapters';
 import {
   reconcileEarn, decode, validatePaymentMessage, validateEarnMessage, checkSignedMatchesReview, reconcileSettlement, earnDeltaSummary, fiatMinorToMicroUsdUp,
-  TxRejected, sha256Hex as engineSha, type PaymentIntentSpec, type EarnIntentSpec,
+  TxRejected, guardSummary, sha256Hex as engineSha, type PaymentIntentSpec, type EarnIntentSpec,
 } from '@tally/engine';
 import { Env, HttpError, nowIso, addSeconds, randomId, services, assertFlow, audit } from './lib';
 import { verifyEd25519 } from './auth';
@@ -97,12 +97,14 @@ export async function submitSigned(env: Env, a: { intentId: string; signedTransa
   const signedTables = tx.message.addressTableLookups.map(l => l.accountKey.toBase58());
   const tables = await rpc.lookupTables([...new Set([...tableKeys, ...signedTables])]);
   const spec = JSON.parse(att.spec_json);
-  const validate = att.kind === 'payment'
-    ? (m: ReturnType<typeof decode>) => { validatePaymentMessage(m, rehydratePay(spec), { allowWalletInjected: true }); }
-    : (m: ReturnType<typeof decode>) => { validateEarnMessage(m, rehydrateEarn(spec), { allowWalletInjected: true }); };
+  // Any refusal carries safe diagnostics (counts, positions, discriminators, role flags; never bytes) so the exact rejected shape can be read from the audit log.
+  const validate = (m: ReturnType<typeof decode>) => {
+    try { if (att.kind === 'payment') validatePaymentMessage(m, rehydratePay(spec), { allowWalletInjected: true }); else validateEarnMessage(m, rehydrateEarn(spec), { allowWalletInjected: true }); }
+    catch (e) { if (e instanceof TxRejected) e.diag = { ...e.diag, kind: att.kind, ...guardSummary(m) }; throw e; }
+  };
   let digest: string; let exact = true;
   try { ({ digest, exact } = (await checkSignedMatchesReview({ reviewedMessageB64: att.message_b64, signedTxB64: a.signedTransaction, tables, validate }))); }
-  catch (e) { if (e instanceof TxRejected) { await audit(env, att.payer, 'submit.rejected', att.id, { code: e.code }); throw new HttpError(422, e.code, friendly(e)); } throw e; }
+  catch (e) { if (e instanceof TxRejected) { await audit(env, att.payer, 'submit.rejected', att.id, { code: e.code, ...e.diag }); throw new HttpError(422, e.code, friendly(e)); } throw e; }
   // The wallet changed the message (guard assertions / priority settings only; everything else was rejected above). What will actually be
   // broadcast is therefore NOT what was simulated at review time: simulate the exact signed bytes again and refuse on any failure.
   if (!exact) {

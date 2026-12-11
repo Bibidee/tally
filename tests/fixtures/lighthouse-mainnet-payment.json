@@ -1,0 +1,10 @@
+{
+  "source": "Wallet-generated Lighthouse guard instructions from a finalized mainnet payment (public on-chain data). Used as genuine regression fixtures.",
+  "signature": "2K4iekqNe18R92AnsuCJu1J7ioGp2NPPBse67b9CNSbpgkksuJpbVkhtxHRR6KYmVD3mRQ35L6JqMCQNjBpuSg3J",
+  "slot": 480327355,
+  "layout": "compute budget x2, create ATA, SPL transferChecked, then two appended guards",
+  "guards": [
+    { "name": "AssertAccountInfoMulti on the payer wallet", "discriminator": 6, "accounts": 1, "dataHex": "06040300952e7b00000000000403000001000000000000000000" },
+    { "name": "AssertTokenAccountMulti on the payer USDC token account", "discriminator": 10, "accounts": 1, "dataHex": "0a040402943f2c0000000000040300000600000000000000000508" }
+  ]
+}

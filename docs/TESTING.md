@@ -1,6 +1,6 @@
 # Testing and evidence
 
-* **Offline (289, rerun 2026-12-11 before the deploy):** `npm test`. Engine math, valuation (independent vs actionable value, unassessed assets), planner with earmarks, validator/effects/reconcile cases
+* **Offline (291, rerun 2026-12-11 before the deploy):** `npm test`. Engine math, valuation (independent vs actionable value, unassessed assets), planner with earmarks, validator/effects/reconcile cases
   (token vs SOL debits separated), adapters, API, invoice reservation (25-way race), submit path with real signed bytes and a local fake RPC, Privy token and wallet-link handling, fraud/eligibility rules.
 * **Live (10, rerun 2026-12-11, all pass):** `npm run test:live`. Real providers; a payment is *simulated* against mainnet (≈1.1 KB, 4 lookup tables, ≈265k CU). Nothing broadcast.
 * **Surfpool fork (7, rerun 2026-12-11 with Surfpool 1.9.0, all pass; settlement on a local fork, not mainnet):** `npm run test:fork` → `evidence/surfpool-fork.json`. Fresh local keypairs; real API; real Jupiter routes (venue allowlist),
@@ -18,5 +18,8 @@
 
 * **Production API journey (13 steps):** `scripts/prod-journey.mjs` → `evidence/production-journey.json` (throwaway keypair, no funds, nothing broadcast, cleans up).
 * **Production responsive e2e (50):** `WEB_URL=https://the-tally-app.vercel.app node tests/e2e/responsive.e2e.mjs` (signed-out and demo views, mobile and desktop widths). Signed-in UI journeys are NOT automated: `docs/OWNER_ACTIONS.md`.
-* **Demo rehearsal:** `scripts/demo-rehearsal.mjs` → `evidence/demo-rehearsal.json` (claims tagged A/B/C/D; D is recorded as absent).
+* **Demo rehearsal:** `scripts/demo-rehearsal.mjs` → `evidence/demo-rehearsal.json` (claims tagged A/B/C/D; D is the verified direct USDC payment only).
 * **Ops measurement:** `scripts/measure-ops.ts`, `scripts/prod-ops-window.mjs` (see `docs/CPU.md`).
+
+* **Mainnet payment verification (level D, direct USDC only):** `scripts/verify-mainnet-payment.mjs` reads a finalized transaction by signature and checks slot, commitment, exact recipient delta and instruction set → `evidence/mainnet-payment-verification.json`.
+* **Token icon layout:** `node tests/e2e/token-icon.e2e.mjs` (circular, equal width/height, no distortion, no overflow at 360, 768 and 1280 px).

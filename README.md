@@ -106,14 +106,14 @@ flowchart LR
 
 | Suite | Result | What it proves |
 |---|---|---|
-| Offline (`npm test`) | 289 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
+| Offline (`npm test`) | 291 passing | Math, validator, reservation races, recovery, reconciliation, API; evidence level A |
 | Live (`npm run test:live`) | 10 passing | Real providers, payment **simulated** against mainnet, nothing broadcast; level B |
 | Surfpool fork (`npm run test:fork`) | 7 passing, Surfpool 1.9.0 | Settlement on a **local fork of mainnet state**; not mainnet; level C |
 | Earn CPU probe | 7 passing | Measurement harness |
 | Production journey | 13/13 | Throwaway keypair, no funds, nothing broadcast |
 | Production responsive e2e | 50/50 | Signed-out and demo views, mobile and desktop |
 
-**There is no confirmed mainnet settlement (level D).** Fork execution and mainnet simulation are never presented as settlement. See [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/TESTING.md](docs/TESTING.md) and `evidence/`.
+**Level D (mainnet settlement) exists for one case only: a direct 0.1 USDC payment**, signature `2K4iek…puSg3J`, finalized at slot 480327355 with the recipient receiving exactly 100000 base units (independently re-read from an RPC node; see `evidence/mainnet-payment-verification.json`). **Swap-and-settle payments and Earn deposits/withdrawals have not settled on mainnet through TALLY** and are evidenced only by mainnet simulation (B) and fork execution (C). Fork execution and simulation are never presented as settlement. See [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/TESTING.md](docs/TESTING.md) and `evidence/`.
 
 ## Run it locally
 
@@ -141,7 +141,7 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 ## Honest limitations
 
-- No confirmed mainnet settlement yet. The first real payment is an owner-gated step ([docs/OWNER_ACTIONS.md](docs/OWNER_ACTIONS.md)).
+- Mainnet settlement is verified for a single direct USDC payment only. Swap payments and all Earn actions are unverified on mainnet; an Earn deposit from a real wallet is currently being diagnosed (a wallet-injected guard instruction is refused, so nothing is sent).
 - The Worker's measured edge CPU (for example wallet analysis p50 7.6 ms, Earn deposit prep p50 about 18 ms) exceeds the 10 ms Cloudflare Free target for some routes; see [docs/CPU.md](docs/CPU.md). Partial and full Earn withdrawal edge CPU is unmeasured.
 - Signed-in UI journeys were not exercised end to end in this environment; API journeys and signed-out UI were.
 - Surfpool results are a local fork, not mainnet.

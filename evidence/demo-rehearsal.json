@@ -1,6 +1,6 @@
 {
   "kind": "demo-rehearsal",
-  "at": "2026-12-10T14:12:43.852Z",
+  "at": "2026-12-11T20:04:12.791Z",
   "note": "Read-only against production. Levels: A offline, B mainnet read/simulation, C fork, D mainnet settlement.",
   "claims": [
     {
@@ -18,12 +18,13 @@
       "claim": "Reference value (CoinGecko) is shown next to accessible value (live Jupiter quotes) with provenance",
       "ok": true,
       "proof": {
-        "referenceTotalMicroUsd": "1338911507360794",
-        "accessibleMicroUsd": "1311576764753543",
-        "naiveSpotMicroUsd": "1338911507360794",
+        "referenceTotalMicroUsd": "1654560790300782",
+        "accessibleMicroUsd": "1631482017827146",
+        "naiveSpotMicroUsd": "1654560790300782",
         "completeness": "partial",
         "provenance": [
           "helius",
+          "coingecko",
           "coingecko",
           "coingecko",
           "coingecko",
@@ -58,9 +59,9 @@
           "symbol"
         ],
         "price": {
-          "usd": "1082127276708446200e-18",
-          "updatedAt": "2026-12-10T14:12:39.000Z",
-          "change24hPct": -0.5097826827735895
+          "usd": "1077873935154745500e-18",
+          "updatedAt": "2026-12-11T20:04:02.000Z",
+          "change24hPct": 0.16960674657744354
         }
       }
     },
@@ -70,7 +71,7 @@
       "ok": true,
       "proof": {
         "onChainVerified": true,
-        "totalRateBps": 326
+        "totalRateBps": 322
       }
     },
     {
@@ -101,10 +102,16 @@
     },
     {
       "level": "D",
-      "claim": "A confirmed MAINNET settlement",
-      "ok": null,
-      "present": false,
-      "proof": "none exists, by design: the demo must NOT claim one. The demo must not claim one. First real payment is gated on the owner checklist (docs/OWNER_ACTIONS.md)."
+      "claim": "A DIRECT USDC payment prepared by TALLY settled on Solana mainnet and finalized with the exact amount (swap and Earn execution are NOT verified on mainnet)",
+      "ok": true,
+      "proof": {
+        "signature": "2K4iekqNe18R92AnsuCJu1J7ioGp2NPPBse67b9CNSbpgkksuJpbVkhtxHRR6KYmVD3mRQ35L6JqMCQNjBpuSg3J",
+        "slot": 480327355,
+        "confirmationStatus": "finalized",
+        "recipientDeltaBase": "100000",
+        "swapPresent": false,
+        "source": "evidence/mainnet-payment-verification.json (independent RPC read)"
+      }
     }
   ]
 }

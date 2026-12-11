@@ -39,7 +39,7 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 - [ ] NOT verified (needs your hands, see `docs/OWNER_ACTIONS.md`): signed-in UI journeys with the embedded and external wallets on desktop and phones, wallet signing, first-time-recipient UI with a real signed-in browser, partial/full Earn withdrawal CPU, credential rotation, first real mainnet payment
 
 ## Outstanding (not claimed)
-- [ ] No real mainnet settlement exists (evidence level D). Mainnet payments are simulated and fork-tested only
+- [x] Level D exists for ONE direct 0.1 USDC payment (finalized, slot 480327355, exact amount; `evidence/mainnet-payment-verification.json`). Swap payments and Earn are still simulated and fork-tested only
 - [x] Privy sign-in automated on production with a Privy test account (`npm run test:e2e:login`): modal, code step, authenticated Worker calls (200), embedded wallet address shown. Signing and external wallets are still not automated
 - [ ] First-time-recipient acknowledgement UI not visually verified in a real signed-in browser
 - [ ] Earn withdraw construction CPU not measured; heavy calls exceed the documented 10 ms free-plan CPU in measurements though no invocation failed
@@ -65,4 +65,10 @@ Final state of `main` (see git log for the exact commit). Evidence levels are de
 * Production blocker: a 0.1 USDC Earn deposit failed with `LIGHTHOUSE_SHAPE` because the validator rejected any guard whose accounts show as signer/writable, but roles are transaction-wide. Guards are now validated by discriminator (2..17 read-only `Assert*`), exact account count, bounded size and privilege rule (no new signer/writable accounts); `MemoryWrite`/`MemoryClose`/unknown are refused. See `docs/SECURITY.md`.
 * Coverage: direct USDC, swap, SOL wrap, Earn deposit, partial withdrawal, full redemption, with fixtures laid out like lighthouse-sdk 3.0.0; submit-route tests confirm nothing is broadcast on refusal and the invoice stays payable.
 * Token logos from CoinGecko by mint address (batched, cached, https CoinGecko hosts only) on My Money, Explore, Pay, Plan, Earn; initials remain the fallback. Raw labels such as `direct_usdc` now read "Ready to spend", and raw exception codes on Activity are shown in plain language.
-* Offline tests: 289. Financial logic unchanged.
+* Offline tests: 291. Financial logic unchanged.
+
+## Mainnet payment verified; Earn guard diagnostics; token icon (2026-12-11)
+* A real 0.1 USDC direct payment settled and finalized on mainnet (signature 2K4iekqNe18R92AnsuCJu1J7ioGp2NPPBse67b9CNSbpgkksuJpbVkhtxHRR6KYmVD3mRQ35L6JqMCQNjBpuSg3J, slot 480327355). Independently verified by RPC read: exact recipient delta 100000 base units, finalized, no swap. This verifies direct USDC only; swap and Earn remain unverified on mainnet.
+* The wallet's two real guard instructions (AssertAccountInfoMulti, disc 6, 26 bytes, 1 account; AssertTokenAccountMulti, disc 10, 27 bytes, 1 account; both appended after the transfer) are now regression fixtures (`tests/fixtures/lighthouse-mainnet-payment.json`) and are accepted for direct, swap and all Earn flows by the validator.
+* Earn deposit still refused with `LIGHTHOUSE_SHAPE` on a real wallet. The reviewed production Earn message plus wallet-style guards built from the genuine bytes validates, so the failing guard shape is not yet known. The audit log now records safe diagnostics on every refusal (reason, instruction index, discriminator, data length, account count, guard count and per-guard summary; never bytes or keys) so the next attempt identifies the exact condition. No limit was raised and no check loosened.
+* TokenIcon is a perfect circle everywhere (1:1, `border-radius:50%`, `flex-shrink:0`, no shadow, `object-fit:cover`); affordability results wrap inside their column with no horizontal overflow (`tests/e2e/token-icon.e2e.mjs` at 360/768/1280 px).

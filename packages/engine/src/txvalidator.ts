@@ -10,9 +10,11 @@ export const LIGHTHOUSE_PROGRAM = 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95';
 export const LEND_PROGRAMS = ['jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9'];
 
 export class TxRejected extends Error {
-  constructor(public code: string, detail: string) { super(`${code}: ${detail}`); }
+  /** Safe, non-replayable diagnostics: numbers, flags and enum reasons only. Never transaction bytes, instruction data or secrets. */
+  public diag?: Record<string, unknown>;
+  constructor(public code: string, detail: string, diag?: Record<string, unknown>) { super(`${code}: ${detail}`); this.diag = diag; }
 }
-const reject = (code: string, detail: string): never => { throw new TxRejected(code, detail); };
+const reject = (code: string, detail: string, diag?: Record<string, unknown>): never => { throw new TxRejected(code, detail, diag); };
 
 export interface PaymentIntentSpec {
   payer: string; recipient: string; reference?: string;
@@ -142,7 +144,7 @@ export function validatePaymentMessage(m: DecodedMessage, s: PaymentIntentSpec, 
       }
       case LIGHTHOUSE_PROGRAM:
         if (!opts.allowWalletInjected) reject('PROGRAM_NOT_ALLOWED', 'wallet-injected instruction not permitted before signing');
-        checkLighthouse(ix, guards); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions');
+        checkLighthouse(ix, guards, i); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions', { reason: 'too_many_guards', count: lighthouse, max: MAX_LIGHTHOUSE_IX });
         break;
       default: reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
     }
@@ -201,7 +203,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
   const cap = s.maxPriorityFeeLamports ?? 2_000_000n; const cb: { limit?: number; price?: bigint } = {};
   const allowedAta = new Set([`${s.owner}:${s.asset}`, `${s.owner}:${s.fToken}`]);
   let lend = 0, lighthouse = 0; const guards = guardContext(m, s.owner);
-  for (const ix of m.ixs) {
+  for (const [i, ix] of m.ixs.entries()) {
     if (ix.programId === P.computeBudget) checkComputeBudget(ix, cap, cb);
     else if (ix.programId === P.associatedToken) {
       const tag = ix.data.length === 0 ? 0 : ix.data[0]; if (tag !== 0 && tag !== 1) reject('ATA_IX', 'only ATA creation allowed');
@@ -213,7 +215,7 @@ export function validateEarnMessage(m: DecodedMessage, s: EarnIntentSpec, opts: 
     } else if (ix.programId === P.token) {
       // SDK may wrap with sync/close only for wSOL; USDC earn has none.
       reject('TOKEN_IX', 'direct token instructions are not expected for USDC Earn');
-    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { checkLighthouse(ix, guards); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions'); }
+    } else if (ix.programId === LIGHTHOUSE_PROGRAM && opts.allowWalletInjected) { checkLighthouse(ix, guards, i); if (++lighthouse > MAX_LIGHTHOUSE_IX) reject('LIGHTHOUSE_SHAPE', 'too many wallet-injected guard instructions', { reason: 'too_many_guards', count: lighthouse, max: MAX_LIGHTHOUSE_IX }); }
     else reject('PROGRAM_NOT_ALLOWED', `program ${ix.programId} is not on the reviewed allowlist`);
   }
   if (lend < 1) reject('NO_LEND_IX', 'no lending instruction found');
@@ -257,20 +259,28 @@ export function guardContext(m: DecodedMessage, signer: string): GuardContext {
   }
   return { signer, coreSigners, coreWritable };
 }
-export function checkLighthouse(ix: DecodedMessage['ixs'][number], ctx: GuardContext) {
-  const d = ix.data;
-  if (d.length < 1) reject('LIGHTHOUSE_SHAPE', 'wallet-injected guard instruction has no data');
-  if (d.length > 1_024) reject('LIGHTHOUSE_SHAPE', 'wallet-injected guard instruction is unreasonably large');
-  const disc = d[0]!;
-  if (disc === LIGHTHOUSE_MEMORY_WRITE || disc === LIGHTHOUSE_MEMORY_CLOSE) reject('LIGHTHOUSE_MUTATION', 'wallet-injected guard instruction writes or closes memory accounts, which can move the payer\'s SOL');
-  const want = LIGHTHOUSE_ASSERT_ACCOUNTS[disc];
-  if (want === undefined) reject('LIGHTHOUSE_UNKNOWN', `wallet-injected guard instruction ${disc} is not a recognised read-only assertion`);
-  if (d.length < 2) reject('LIGHTHOUSE_SHAPE', 'wallet-injected assertion is missing its log level / assertion body');
-  if (ix.keys.length !== want) reject('LIGHTHOUSE_SHAPE', `assertion ${disc} must reference exactly ${want} account(s)`);
-  for (const k of ix.keys) {
-    if (k.isSigner && (k.pubkey !== ctx.signer || !ctx.coreSigners.has(k.pubkey))) reject('LIGHTHOUSE_PRIVILEGE', 'wallet-injected assertion would add a signer');
-    if (k.isWritable && !ctx.coreWritable.has(k.pubkey)) reject('LIGHTHOUSE_PRIVILEGE', 'wallet-injected assertion would make an account writable that the reviewed transaction does not already write');
-  }
+export function checkLighthouse(ix: DecodedMessage['ixs'][number], ctx: GuardContext, index = -1) {
+  const d = ix.data; const disc = d.length ? d[0]! : null;
+  const base = { ix: index, disc, dataLen: d.length, accounts: ix.keys.length };
+  const no = (code: string, reason: string, detail: string, extra: Record<string, unknown> = {}): never => reject(code, detail, { reason, ...base, ...extra });
+  if (d.length < 1) no('LIGHTHOUSE_SHAPE', 'no_data', 'wallet-injected guard instruction has no data');
+  if (d.length > 1_024) no('LIGHTHOUSE_SHAPE', 'data_too_large', 'wallet-injected guard instruction is unreasonably large', { max: 1_024 });
+  if (disc === LIGHTHOUSE_MEMORY_WRITE || disc === LIGHTHOUSE_MEMORY_CLOSE) no('LIGHTHOUSE_MUTATION', 'memory_write_or_close', 'wallet-injected guard instruction writes or closes memory accounts, which can move the payer\'s SOL');
+  const want = LIGHTHOUSE_ASSERT_ACCOUNTS[disc!];
+  if (want === undefined) no('LIGHTHOUSE_UNKNOWN', 'unknown_discriminator', `wallet-injected guard instruction ${disc} is not a recognised read-only assertion`);
+  if (d.length < 2) no('LIGHTHOUSE_SHAPE', 'missing_body', 'wallet-injected assertion is missing its log level / assertion body');
+  if (ix.keys.length !== want) no('LIGHTHOUSE_SHAPE', 'account_count', `assertion ${disc} must reference exactly ${want} account(s)`, { expectedAccounts: want });
+  ix.keys.forEach((k, n) => {
+    if (k.isSigner && (k.pubkey !== ctx.signer || !ctx.coreSigners.has(k.pubkey))) no('LIGHTHOUSE_PRIVILEGE', 'new_signer', 'wallet-injected assertion would add a signer', { account: n });
+    if (k.isWritable && !ctx.coreWritable.has(k.pubkey)) no('LIGHTHOUSE_PRIVILEGE', 'new_writable', 'wallet-injected assertion would make an account writable that the reviewed transaction does not already write', { account: n });
+  });
+}
+
+/** Non-sensitive shape of a decoded message for rejection diagnostics: counts, positions, discriminators and role flags only. */
+export function guardSummary(m: DecodedMessage) {
+  const guards = m.ixs.map((i, n) => ({ i, n })).filter(x => x.i.programId === LIGHTHOUSE_PROGRAM)
+    .map(({ i, n }) => ({ ix: n, disc: i.data.length ? i.data[0]! : null, dataLen: i.data.length, accounts: i.keys.length, signers: i.keys.filter(k => k.isSigner).length, writable: i.keys.filter(k => k.isWritable).length }));
+  return { ixCount: m.ixs.length, guardCount: guards.length, guards: guards.slice(0, 12), programs: [...new Set(m.ixs.map(i => i.programId.slice(0, 6)))] };
 }
 
 /** Core digest excluding wallet-injected Lighthouse assertions and compute-budget price tweaks. */

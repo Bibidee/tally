@@ -1,5 +1,7 @@
 import { lendIx } from './helpers/lend';
 import * as LH from './helpers/lighthouse';
+import mainnetGuards from './fixtures/lighthouse-mainnet-payment.json';
+import { guardSummary } from '@tally/engine';
 import { describe, it, expect } from 'vitest';
 import {
   Keypair, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction, ComputeBudgetProgram,
@@ -332,5 +334,40 @@ describe('wallet guard assertions: Lighthouse validated by discriminator, accoun
     const ok = await checkSignedMatchesReview({ reviewedMessageB64: reviewed, signedTxB64: signedOf([LH.assertAccountInfoLamports(payer.publicKey), ...reviewedIxs, ...walletGuards()]), tables: [], validate });
     expect(ok.exact).toBe(false);
     await expect(checkSignedMatchesReview({ reviewedMessageB64: reviewed, signedTxB64: signedOf([...reviewedIxs, transfer({ dest: ata(attacker.publicKey, USDC), amount: 5n })]), tables: [], validate })).rejects.toMatchObject({ code: 'MESSAGE_SUBSTITUTED' });
+  });
+});
+
+describe('genuine wallet guards from the finalized mainnet payment, and safe rejection diagnostics', () => {
+  const W = { allowWalletInjected: true };
+  const real = (target: PublicKey) => mainnetGuards.guards.map(g => new TransactionInstruction({ programId: new PublicKey(LIGHTHOUSE_PROGRAM), keys: [{ pubkey: target, isSigner: false, isWritable: false }], data: Buffer.from(g.dataHex, 'hex') }));
+  const direct = () => [createRecipientAta(), transfer()];
+  it('the exact guard bytes a wallet produced on mainnet are accepted for a direct payment (appended, as on mainnet), a swap payment, and every Earn flow', () => {
+    const [info, tok] = [real(payer.publicKey)[0]!, real(ata(payer.publicKey, USDC))[1]!];
+    expect(code(() => validatePaymentMessage(msg([...direct(), info, tok]), specDirect, W))).toBe('NO_ERROR');
+    expect(code(() => validatePaymentMessage(msg([info, ...direct(), tok]), specDirect, W))).toBe('NO_ERROR');
+    expect(code(() => validatePaymentMessage(msg([...swapIxs(), info, tok]), specSwap, W))).toBe('NO_ERROR');
+    const FT = '9BEcn9aPEmhSPbPQeFGjidRiEKki46fVQDyPpSQXPA2D'; const owner = payer.publicKey; const fAta = ata(owner, new PublicKey(FT));
+    const eSpec = (action: 'deposit' | 'withdraw', extra: object = {}) => ({ owner: owner.toBase58(), action, asset: MAINNET.usdc.mint, fToken: FT, amountBase: 100_000n, ...extra });
+    const create = createAssociatedTokenAccountIdempotentInstruction(owner, fAta, owner, new PublicKey(FT));
+    const g = (k: PublicKey, n: 0 | 1) => real(k)[n]!;
+    const flows: [string, TransactionInstruction, ReturnType<typeof eSpec>][] = [['deposit', lendIx('deposit', { owner, arg: 100_000n }), eSpec('deposit')], ['partial withdrawal', lendIx('withdraw', { owner, arg: 50_000n }), eSpec('withdraw', { amountBase: 50_000n })], ['full redemption', lendIx('redeem', { owner, arg: 99_999n }), { ...eSpec('withdraw'), shares: 99_999n } as any]];
+    for (const [name, l, sp] of flows) expect(code(() => validateEarnMessage(msg([ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), g(owner, 0), create, l, g(ata(owner, USDC), 1), g(fAta, 1)]), sp, W)), name).toBe('NO_ERROR');
+  });
+  it('rejections carry safe diagnostics (reason, index, discriminator, lengths, counts) and never instruction bytes', () => {
+    const attempt = (ixs: TransactionInstruction[]) => { try { validatePaymentMessage(msg(ixs), specDirect, W); } catch (e) { return e as TxRejected; } throw new Error('expected a rejection'); };
+    const mk = (data: Buffer, keys: PublicKey[]) => new TransactionInstruction({ programId: new PublicKey(LIGHTHOUSE_PROGRAM), data, keys: keys.map(pubkey => ({ pubkey, isSigner: false, isWritable: false })) });
+    const t = ata(payer.publicKey, USDC);
+    const cases: [TxRejected, string, string][] = [
+      [attempt([...direct(), mk(Buffer.from([6, 9, 9]), [t, t])]), 'LIGHTHOUSE_SHAPE', 'account_count'],
+      [attempt([...direct(), mk(Buffer.alloc(1_500, 7), [t])]), 'LIGHTHOUSE_SHAPE', 'data_too_large'],
+      [attempt([...direct(), mk(Buffer.from([6]), [t])]), 'LIGHTHOUSE_SHAPE', 'missing_body'],
+      [attempt([...direct(), mk(Buffer.from([99, 0, 0]), [t])]), 'LIGHTHOUSE_UNKNOWN', 'unknown_discriminator'],
+      [attempt([...direct(), LH.memoryWrite(payer.publicKey, Keypair.generate().publicKey, payer.publicKey)]), 'LIGHTHOUSE_MUTATION', 'memory_write_or_close'],
+      [attempt([...direct(), ...Array.from({ length: 9 }, () => real(payer.publicKey)[0]!)]), 'LIGHTHOUSE_SHAPE', 'too_many_guards'],
+    ];
+    for (const [e, c, reason] of cases) { expect(e.code).toBe(c); expect(e.diag?.reason).toBe(reason); }
+    expect(cases[0]![0].diag).toMatchObject({ disc: 6, dataLen: 3, accounts: 2, expectedAccounts: 1 }); expect(cases[5]![0].diag).toMatchObject({ count: 9, max: 8 });
+    for (const [e] of cases) { const dump = JSON.stringify(e.diag); expect(dump).not.toMatch(/[1-9A-HJ-NP-Za-km-z]{32,}/); expect(dump).not.toMatch(/"data(Hex)?":/); }
+    const sum = guardSummary(msg([...direct(), ...real(payer.publicKey)])); expect(sum).toMatchObject({ guardCount: 2 }); expect(sum.guards.map(g => g.disc)).toEqual([6, 10]);
   });
 });

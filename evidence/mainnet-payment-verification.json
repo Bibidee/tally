@@ -1,0 +1,70 @@
+{
+  "kind": "mainnet-payment-verification",
+  "signature": "2K4iekqNe18R92AnsuCJu1J7ioGp2NPPBse67b9CNSbpgkksuJpbVkhtxHRR6KYmVD3mRQ35L6JqMCQNjBpuSg3J",
+  "verifiedAt": "2026-12-11T20:03:32.189Z",
+  "source": "Helius getTransaction at finalized commitment (independent of TALLY's database)",
+  "slot": 480327355,
+  "blockTime": "2026-12-11T19:55:54.000Z",
+  "confirmationStatus": "finalized",
+  "err": null,
+  "feeLamports": "80000",
+  "payer": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+  "usdcDeltasBase": [
+    {
+      "owner": "DJ9GEBf2vi27hnLsXyMCCg5ZAeC6u6UN9Fokua1nRBZJ",
+      "deltaBase": "100000"
+    },
+    {
+      "owner": "5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP",
+      "deltaBase": "-100000"
+    }
+  ],
+  "recipient": "DJ9GEBf2vi27hnLsXyMCCg5ZAeC6u6UN9Fokua1nRBZJ",
+  "recipientDeltaBase": "100000",
+  "expectedAmountBase": "100000",
+  "exactSettlement": true,
+  "instructionPrograms": [
+    "ComputeBudget111111111111111111111111111111",
+    "ComputeBudget111111111111111111111111111111",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
+    "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"
+  ],
+  "swapPresent": false,
+  "earnPresent": false,
+  "walletGuardInstructions": [
+    {
+      "discriminator": 6,
+      "dataLen": 26,
+      "accountCount": 1
+    },
+    {
+      "discriminator": 10,
+      "dataLen": 27,
+      "accountCount": 1
+    }
+  ],
+  "guardPositions": [
+    4,
+    5
+  ],
+  "instructionCount": 6,
+  "claim": {
+    "level": "D",
+    "scope": "Direct USDC payment only (no swap, no Earn)",
+    "verified": true,
+    "statement": "A 0.1 USDC direct payment prepared by TALLY and signed by the payer wallet settled on Solana mainnet and reached finalized commitment; the recipient received exactly 100000 base units (0.1 USDC).",
+    "notVerifiedByThis": [
+      "Swap-and-settle payments (a swap path has not been executed on mainnet through TALLY)",
+      "Earn deposit, partial withdrawal and full redemption (no Earn transaction has settled on mainnet)",
+      "Payments from any other wallet or asset"
+    ]
+  },
+  "tallyRecord": {
+    "attemptId": "leS1164Qib3jr2UElFjeS1HU",
+    "invoiceId": "94u6pRj9P3Q7CRwKOKhonYme_GYgFepx",
+    "receiptCommitment": "finalized",
+    "note": "Read from TALLY production D1 (transaction_receipts); the on-chain values above come from the independent RPC read."
+  }
+}
