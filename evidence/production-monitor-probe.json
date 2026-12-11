@@ -1,0 +1,13 @@
+{
+  "kind": "production-scheduled-monitor-probe",
+  "note": "Throwaway user, empty wallet, one bill, Plan never opened: only the Cloudflare Cron monitor could have evaluated it. Nothing signed or broadcast.",
+  "startedAt": "2026-12-11T22:06:14.527Z",
+  "alertRaisedAt": "2026-12-11T22:18:23.686Z",
+  "raisedByCron": true,
+  "alert": {
+    "kind": "deadline",
+    "severity": "warning",
+    "title": "Monitor probe bill is due in 3 days and not fully covered"
+  },
+  "notificationCount": 1
+}
