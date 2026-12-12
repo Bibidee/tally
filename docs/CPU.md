@@ -61,7 +61,7 @@ A withdrawal for an address with no position reads the position and rejects with
 ### Honest reading
 - The change is real and safe but modest: roughly 2 to 5 ms per call, and the edge and local instruments disagree on the size (edge about 5 ms, local about 2 ms). Edge minute buckets are coarse, CPU fell on both cohorts over the first ten minutes (isolate warm-up), and the two cohorts ran at interleaved times, so treat the edge gap as indicative, not exact.
 - **The 10 ms Free-plan CPU target is not met** by deposit (about 25 ms) or by the withdrawal position read (about 27 ms), before and after the change. No invocation was rejected (0 errors, no `exceededCpu`). That is an observation, not a guarantee.
-- **Partial and full withdrawal were not measured on the edge.** No wallet the owner authorised with an existing Earn position was available and none was created. The position-read figure and the local runs are the only withdrawal evidence. A real withdrawal measurement needs an authorised wallet.
+- **Partial and full withdrawal were not measured on the edge.** No authorised wallet with an existing Earn position was available at the time. The position-read figure and the local runs are the only withdrawal evidence. A real withdrawal measurement needs an authorised wallet.
 - Stage-level attribution inside the deployed Worker was not obtained: the local runtime profile came back as anonymous bundled functions with idle time mixed in.
 - Cold-isolate CPU was not isolated.
 - Fixed afterwards (separate change): about 6% of deposit preparations (4 of 70 in a focused run; 5 of 20 probe runs) failed with `SIMULATION_FAILED` / `BlockhashNotFound` because the blockhash is fetched at `confirmed` on one node and simulated on another. `MainnetRpc.simulateSerializedRetrying` now re-simulates the identical bytes with identical parameters (up to 3 tries, 400 ms apart) ONLY when the error is exactly `BlockhashNotFound`; every other error returns immediately and persistent failure is still reported as a failure. Tests: tests/earn-cpu.test.ts. Not yet re-measured in production at volume.
@@ -93,7 +93,7 @@ The CPU problem is **not resolved**. Free-plan CPU (10 ms) is exceeded by deposi
 
 ## Final release-readiness measurements (2026-12-10, Worker 38ad2fb9)
 
-No SDK modification was pursued. Jupiter developer support has confirmed ExactOut is not recommended, their protocols are mainnet-only, and there is no restriction for Nigerian users or Cloudflare Workers (provider statement relayed by the owner); the architecture already matched and did not change.
+No SDK modification was pursued. Jupiter developer support has confirmed ExactOut is not recommended, their protocols are mainnet-only, and there is no restriction for Nigerian users or Cloudflare Workers (provider statement, not independently verified); the architecture already matched and did not change.
 
 ### Edge CPU on Cloudflare Free (production, throwaway user, no funds, nothing broadcast)
 Each operation was driven alone for 14 requests (`scripts/prod-ops-window.mjs`) and read back from Cloudflare's per-minute analytics (`evidence/cf-ops-windows.json`; request windows in `evidence/cf-ops-windows-requests.jsonl`). Minute buckets also contain a few sign-in and cleanup calls, so read them as approximate; p99 over about 15 requests is close to the maximum and includes cold isolates. 0 errors, 0 rejected invocations, every request returned 200.
@@ -126,7 +126,7 @@ Plan coverage with **three** linked wallets could not be measured on the edge (l
 A funded wallet completed a 0.1 USDC deposit (20:34:00Z) and a full withdrawal (20:35:23Z) through the production Worker. Cloudflare's per-minute analytics for those minutes (`evidence/mainnet-earn-verification.json`, `workerCpu`): 20:34 had 7 requests, CPU p50 16.4 ms, max 25.5 ms; 20:35 had 7 requests, p50 5.4 ms, p75 17.3 ms, **max 36.7 ms**, 26 subrequests. The withdrawal preparation is the heaviest call in the 20:35 minute, so 36.7 ms is an **upper bound** for it, not a measurement of it: the analytics have no per-route or per-request breakdown and the minute also holds wallet, position and status reads. Every request succeeded and none were rejected for CPU, although these invocations exceeded the 10 ms Free target. On-chain compute units are separate: deposit 101,827 (simulated 109,360), withdrawal 66,377 (simulated 66,377).
 
 ### Still not measured
-Per-request edge CPU for the withdrawal alone and for a partial withdrawal; a clean isolated figure needs a repeat with one withdrawal per minute window, which needs a funded wallet (see `docs/OWNER_ACTIONS.md` section 3). Cold versus warm isolate CPU cannot be separated with the analytics API.
+Per-request edge CPU for the withdrawal alone and for a partial withdrawal; a clean isolated figure needs a repeat with one withdrawal per minute window, which needs a funded wallet. Cold versus warm isolate CPU cannot be separated with the analytics API.
 
 
 _Note:_ the earlier statement that partial and full withdrawal were not measured on the edge is superseded: they were later bounded (production minute max 36.7 ms, p50 5.4 ms; not isolated per route).

@@ -14,7 +14,7 @@ use Workers Paid or the Railway fallback (same Hono app via `apps/api/dev/node-s
 
 **Branches:** `main` is the production branch. Pushing `main` deploys the web app on Vercel (Git-connected project `tally-app`); the Worker is deployed with `wrangler deploy` from the same commit (there are no Cloudflare credentials in CI by design).
 
-**Rotating credentials:** `scripts/rotate-secrets.sh` updates Worker secrets from `NEW_*` environment variables; revoke the old keys at each provider afterwards.
+**Secrets:** set Worker secrets with `npx wrangler secret put <NAME>` (never commit them). To rotate a key, put the new value, redeploy, then revoke the old key at the provider.
 
 **Web (Vercel):** project root `apps/web` (install at repo root), env `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_API_URL` (the Worker URL). Then in the
 Privy dashboard add the Vercel origin under **Allowed origins** and enable Email + Wallet login with Solana embedded wallets.

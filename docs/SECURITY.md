@@ -1,9 +1,9 @@
 # Security model
 
 * **Keys:** provider keys exist only as Worker secrets / git-ignored `.dev.vars`; the web bundle contains only `NEXT_PUBLIC_PRIVY_APP_ID`
-  and `NEXT_PUBLIC_API_URL`. Logs redact `api-key=`. `.gitignore` excludes env files; commits are scanned for known key prefixes.
+  and `NEXT_PUBLIC_API_URL`. Logs redact `api-key=`. `.gitignore` excludes env files. A one-off scan of the full Git history for secrets (exact values of every provider key, key blocks and common token prefixes) found none.
 * **User custody:** Privy embedded wallet or external wallet; every transaction is user-signed. No spending delegation, no sponsored tx.
-* **Transaction validator** (adversarial-tested, 52 cases): fee payer = only signer; program allowlist (ComputeBudget, System, ATA, Token,
+* **Transaction validator** (adversarial-tested): fee payer = only signer; program allowlist (ComputeBudget, System, ATA, Token,
   Jupiter v6, Lend); System transfer only into the payer's wSOL ATA; ATA creation only for canonical addresses; token ops limited to
   SyncNative/CloseAccount(payer wSOL)/one final exact `TransferChecked` with the single reference account; exactly one swap before the
   transfer; priority-fee cap; wrap ≤ disclosed max input; lookup tables resolved from chain; post-state balance deltas checked.

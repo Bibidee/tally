@@ -26,7 +26,7 @@ Status: **investigated, not resolved by us.** The warning is produced inside Pha
 
 We deliberately did **not** change the blockhash commitment: `finalized` blockhashes are about 13 s older, which would cut the 60 s quote window, and nothing shows that is the cause.
 
-## What the owner needs to do (cannot be done from here)
+## Next steps
 1. Next time the warning appears, capture: screenshot with the exact wording, the time (UTC), the wallet and extension version, and whether it was a payment, swap or Earn action.
 2. Submit Phantom's review form as the dApp team (link in the first source above), with the pack below.
 3. Optionally move to a custom domain you own.
@@ -34,7 +34,7 @@ We deliberately did **not** change the blockhash commitment: `finalized` blockha
 ## Review pack (copy into the form)
 * **Project:** TALLY, a personal-finance app for on-chain money on Solana mainnet: see what you can actually spend, pay exactly, earn on USDC. Non-custodial: TALLY never holds keys or funds; the user's wallet signs every transaction.
 * **URL:** https://the-tally-app.vercel.app (API: https://tally-api.tally-fin-9677b8c0.workers.dev). Source: https://github.com/Bibidee/tally
-* **Contact:** *(owner to add)*
+* **Contact:** via the repository (https://github.com/Bibidee/tally)
 * **Programs used:** System, SPL Token, Associated Token, Compute Budget, Jupiter v6 (`JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4`), Jupiter Lend (`jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9`), Lighthouse guards added by Phantom itself.
 * **Safety properties:** simulate-before-sign; exact recipient and amount enforced on-chain (minimum output covers the request); wallet-added instructions validated and re-simulated; no unreviewed SOL transfers or tips; documented in docs/SECURITY.md.
 * **Completed mainnet transactions (all finalized, independently verified, `evidence/mainnet-transactions.json`):**
