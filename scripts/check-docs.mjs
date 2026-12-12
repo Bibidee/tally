@@ -20,4 +20,13 @@ const STALE = [/No such transaction exists/i, /Not done by this build/i, /\b329 
 for (const f of files) { const t = readFileSync(join(root, f), 'utf8'); for (const re of STALE) if (re.test(t)) fail(f, `stale claim /${re.source}/`); }
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 for (const must of ['373', '11 passing', '7 passing', '50/50', '13/13', '12/12', 'six finalized']) if (!readme.includes(must)) fail('README.md', `missing current figure "${must}"`);
+// every Solscan link in README/EVIDENCE/PHANTOM_REVIEW must be one of the six recorded signatures, and all six must appear in README and EVIDENCE
+{
+  const sigs = new Set(JSON.parse(readFileSync(join(root, 'evidence/mainnet-transactions.json'), 'utf8')).transactions.map(t => t.signature));
+  for (const f of ['README.md', 'docs/EVIDENCE.md', 'docs/PHANTOM_REVIEW.md']) {
+    const found = new Set([...readFileSync(join(root, f), 'utf8').matchAll(/solscan\.io\/tx\/([1-9A-HJ-NP-Za-km-z]{80,90})/g)].map(m => m[1]));
+    for (const s of found) if (!sigs.has(s)) { console.error(`${f}: solscan link not in evidence/mainnet-transactions.json`); bad++; }
+    for (const s of sigs) if (!found.has(s)) { console.error(`${f}: missing solscan link for ${s.slice(0, 8)}`); bad++; }
+  }
+}
 console.log(bad ? `${bad} documentation problem(s)` : `documentation check passed (${files.length} files)`); process.exit(bad ? 1 : 0);

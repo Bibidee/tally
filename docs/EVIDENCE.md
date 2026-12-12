@@ -54,4 +54,8 @@ The maintainer reports having completed, by hand on a phone with an external wal
 
 * Reconciliation treats a signature as a receipt only after trusted RPC shows matching balance deltas; that logic is exercised at levels A, C and D.
 * A quote or a conversion estimate is an estimate at the moment it was fetched. It is not guaranteed proceeds, and a token whose value could not be determined is unknown, not a loss.
-* The Phantom "this dApp could be malicious" warning is documented in [PHANTOM_REVIEW.md](PHANTOM_REVIEW.md). The maintainer reports it stopped appearing after Phantom's review; no artifact in this repository records or verifies that.
+* The Phantom "this dApp could be malicious" warning is documented in [PHANTOM_REVIEW.md](PHANTOM_REVIEW.md). The maintainer reports Phantom lifted it following the project's application; no artifact in this repository records or verifies that.
+
+## Final audit run (2026-12-12)
+
+Re-run against the production deployment and the repository at the time of the audit: offline 373 passing; live provider suite 11 passing; Surfpool fork 7 passing (needs provider keys; a run without keys fails the three swap tests with `NO_REFERENCE_PRICE`, which is by design); production API journey 13/13; goals-and-alerts production journey 12/12; production responsive checks 50/50; typechecks clean; `npm run check:docs` clean. All six mainnet signatures were re-queried from an RPC node and are `finalized` with `err: null` at the recorded slots. A scan of the full Git history found none of the project's provider secrets. Links to third-party explorers (Solscan) and coingecko.com could not be opened from the audit environment, so those were verified by signature lookup and by string comparison against `evidence/mainnet-transactions.json`, not by loading the pages.

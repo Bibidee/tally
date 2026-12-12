@@ -5,7 +5,8 @@ A dated record of what was built, what was verified and at which evidence level,
 ## Current status
 - **Tests:** offline 373, live provider 11, Surfpool fork 7, responsive browser checks on production 50/50, production API journey 13/13, goals-and-alerts production journey 12/12, scheduled-monitor probe passed.
 - **Mainnet:** six finalized transactions (direct payment, SOL-funded swap payment, two Earn deposits, one full and one partial Earn withdrawal), each re-read independently from RPC ([docs/EVIDENCE.md](docs/EVIDENCE.md)).
-- **Genuine limitations:** the Phantom "dApp could be malicious" warning, which was intermittent, is reported cleared after Phantom's review (maintainer-reported, root cause unknown); edge CPU on heavy routes exceeds the 10 ms Free-plan target and the internal p50 5 ms / p99 8 ms goal was not met; swap payments funded by tokens other than SOL are verified only on a fork; cross-device testing is manual with no automated wallet or browser matrix; no third-party security audit. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+- **Phantom:** the intermittent "dApp could be malicious" warning was lifted by Phantom following the project's application (maintainer-reported; root cause never established).
+- **Genuine limitations:** edge CPU on heavy routes exceeds the 10 ms Free-plan target and the internal p50 5 ms / p99 8 ms goal was not met; swap payments funded by tokens other than SOL are verified only on a fork; cross-device testing is manual with no automated wallet or browser matrix; no third-party security audit. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Milestones
 
@@ -35,7 +36,6 @@ A dated record of what was built, what was verified and at which evidence level,
 - Jupiter support statements (ExactOut not recommended, mainnet-only, no restriction on Cloudflare Workers) are recorded as provider statements, not independently verified.
 
 ## Known open items
-- Phantom warning reported cleared after review (maintainer-reported); cause never established; review pack kept for reference ([docs/PHANTOM_REVIEW.md](docs/PHANTOM_REVIEW.md)).
 - CPU targets not met; withdrawal CPU bounded, not isolated per request.
 - Concurrency tests rely on D1's atomic conditional UPDATE; the local shim serialises calls, so those tests do not prove true parallelism.
 - Embedded-wallet signing, ordinary email delivery and an automated cross-device matrix are untested.

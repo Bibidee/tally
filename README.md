@@ -11,10 +11,29 @@ Personal finance for Solana: see what you can really spend, plan bills and savin
   <a href="https://the-tally-app.vercel.app/demo?v=money"><b>Sample-data demo</b></a> ·
   <a href="https://tally-api.tally-fin-9677b8c0.workers.dev/v1/health">API health</a> ·
   <a href="docs/DEMO.md">3-minute demo script</a> ·
+  <a href="#genuine-mainnet-evidence"><b>Six mainnet transactions</b></a> ·
   <a href="docs/EVIDENCE.md">Evidence</a>
 </p>
 
+<p align="center"><sub>Built for the CoinGecko × Superteam Long Tail Consumer Apps track. Price and market data provided by <a href="https://www.coingecko.com">CoinGecko</a>.</sub></p>
+
 ---
+
+## Explore it in two minutes, no wallet and no funds
+
+A judge never needs to fund or connect anything:
+
+| What | Where |
+|---|---|
+| Landing page and product overview | https://the-tally-app.vercel.app |
+| My Money on **sample data** (labelled) | [/demo?v=money](https://the-tally-app.vercel.app/demo?v=money) |
+| Other sample-data screens | [pay](https://the-tally-app.vercel.app/demo?v=pay) · [review](https://the-tally-app.vercel.app/demo?v=review) · [get paid](https://the-tally-app.vercel.app/demo?v=getpaid) · [earn](https://the-tally-app.vercel.app/demo?v=earn) · [activity](https://the-tally-app.vercel.app/demo?v=activity) · [home](https://the-tally-app.vercel.app/demo?v=home) |
+| **Real CoinGecko-driven analysis of a real mainnet wallet**, read-only, no sign-in | [/explore/5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP](https://the-tally-app.vercel.app/explore/5asemAh4QzQSEKbY6Zm24hZ6fWv6T8Kiiin2P7DcFkqP) (the public test wallet behind the mainnet evidence); paste any other public address on the landing page |
+| Live service health, providers and enabled flows | [/v1/health](https://tally-api.tally-fin-9677b8c0.workers.dev/v1/health) |
+| Proof of real settlement | [six finalized mainnet transactions](#genuine-mainnet-evidence) with explorer links |
+| Reproduce the tests without keys | `npm install && npm test` (373 offline tests) |
+
+Signed-in features (Pay, Get Paid, Earn, Plan, goals and alerts) need an email or wallet sign-in; they were exercised by production API journeys with throwaway keys and by manual testing with real funds, as described below.
 
 ## The problem
 
@@ -61,6 +80,8 @@ Without CoinGecko, TALLY would be a swap button. CoinGecko supplies the judgemen
 | Token info: top-10 holder share, GT score | Concentration risk flag |
 | 7-day on-chain OHLCV | Volatility flag and "why did it change" attribution |
 | Token info images | Logos resolved by mint address |
+
+CoinGecko is not decoration: a live test (`tests/live/api.live.ts`, "CoinGecko is indispensable") disables the CoinGecko adapter and checks that valuation, risk flags and planning visibly degrade (provenance reports CoinGecko as unavailable) while Solana ownership data stays intact. Affordability cannot size a conversion without a CoinGecko reference price: it refuses with `NO_REFERENCE_PRICE` instead of guessing, and payment preparation, bills and goals use the same resolver.
 
 The headline figure, **reference value minus quote-verified accessible value**, only exists because CoinGecko gives an independent view to compare against Jupiter's executable quotes. Each number carries provenance and confidence; stale or missing data hides the figure. Calls use a TTL cache, in-flight de-duplication, 429 back-off and bounded fan-out. Details: [docs/COINGECKO.md](docs/COINGECKO.md).
 
@@ -175,7 +196,7 @@ npm run check:docs                   # every doc link, path and headline figure
 node scripts/verify-mainnet-payment.mjs <signature>   # re-read a finalized transaction from RPC
 ```
 
-Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, `JUPITER_API_KEY`, `HELIUS_API_KEY`, `PRIVY_APP_SECRET`, `PRIVY_APP_ID`. The web app receives only `NEXT_PUBLIC_PRIVY_APP_ID` and `NEXT_PUBLIC_API_URL`. Run the offline tests in a clean environment (no provider keys exported). The live suite needs provider keys; the fork suite also needs the Surfpool binary. Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, `JUPITER_API_KEY`, `HELIUS_API_KEY`, `PRIVY_APP_SECRET`, `PRIVY_APP_ID`. The web app receives only `NEXT_PUBLIC_PRIVY_APP_ID` and `NEXT_PUBLIC_API_URL`. Run the offline tests in a clean environment (no provider keys exported). The live suite needs provider keys; the fork suite also needs provider keys and the Surfpool binary. Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Security model
 
@@ -188,7 +209,7 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 ## Honest limitations
 
-- **Phantom warning: reported cleared, root cause never established.** Phantom had intermittently shown "this dApp could be malicious" for TALLY. After the project applied to Phantom's review, the maintainer reports the warning no longer appears and the app has been allowlisted or the warning lifted. This is a maintainer report: the exact action Phantom took was not recorded, there is no automated check for it, and it may depend on the wallet and extension version. Nothing in TALLY was changed to hide or bypass the warning. Background: [docs/PHANTOM_REVIEW.md](docs/PHANTOM_REVIEW.md).
+- **Phantom warning: lifted after review; cause never established.** Phantom had intermittently shown "this dApp could be malicious" for TALLY. Following the project's application to Phantom, the maintainer reports that Phantom lifted the warning and it no longer appears. This is a maintainer report: Phantom's exact action was not recorded, there is no automated check for it, and other wallet versions were not tested. Nothing in TALLY was changed to hide or bypass the warning. Background: [docs/PHANTOM_REVIEW.md](docs/PHANTOM_REVIEW.md).
 - **Mainnet scope.** Settlement is verified for six transactions from one wallet. Swap payments funded by tokens other than SOL are verified only on a local fork (level C).
 - **Cross-device testing is manual, not automated.** The maintainer reports successful manual desktop and mobile testing, external-wallet signing and QR scanning across devices. There is no comprehensive automated cross-device suite: no automated financial signing, no embedded-wallet signing test, no recorded browser, OS or wallet-app matrix, and ordinary email delivery has not been tested.
 - **Cloudflare CPU.** Measured edge CPU for heavy routes (for example Earn deposit preparation, production p50 17.6 ms and p99 67 ms) exceeds the 10 ms Free-plan target, and the internal p50 5 ms / p99 8 ms goal was not met. No invocation was rejected in the observed windows, but that is not a guarantee. Withdrawal CPU is bounded, not isolated (one production minute peaked at 36.7 ms). See [docs/CPU.md](docs/CPU.md).
@@ -201,6 +222,6 @@ All limitations: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Docs
 
-[Architecture](docs/ARCHITECTURE.md) · [Goals and alerts](docs/GOALS_ALERTS.md) · [CoinGecko](docs/COINGECKO.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md) · [Evidence](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [Limitations](docs/LIMITATIONS.md) · [Deployment](docs/DEPLOYMENT.md) · [Demo](docs/DEMO.md) · [Phantom review](docs/PHANTOM_REVIEW.md) · [Engineering log](PROGRESS.md)
+[Architecture](docs/ARCHITECTURE.md) · [Goals and alerts](docs/GOALS_ALERTS.md) · [CoinGecko](docs/COINGECKO.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md) · [Evidence](docs/EVIDENCE.md) · [CPU](docs/CPU.md) · [Limitations](docs/LIMITATIONS.md) · [Deployment](docs/DEPLOYMENT.md) · [Demo](docs/DEMO.md) · [Submission checklist](docs/SUBMISSION.md) · [Phantom review](docs/PHANTOM_REVIEW.md) · [Engineering log](PROGRESS.md)
 
 Price data by CoinGecko.
