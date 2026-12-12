@@ -8,7 +8,7 @@
 | SOL-funded swap + settlement (0.1 USDC) | **Settled and finalized on mainnet** (level D, `evidence/mainnet-swap-payment-verification.json`) |
 | Swaps from other tokens, rollback, adversarial | **Executed on a Surfpool fork** of mainnet, *not* mainnet settlement |
 | Earn deposit and full withdrawal (0.1 USDC); deposit 0.5 USDC and partial withdrawal 0.25 USDC | **Settled and finalized on mainnet** (level D, `evidence/mainnet-earn-verification.json`). Other amounts and wallets are not verified |
-| Phantom "dApp could be malicious" warning | Raised by Phantom, intermittent, cause not established from here; see `docs/PHANTOM_REVIEW.md` (nothing bypassed; review submission to Phantom pending) |
+| Phantom "dApp could be malicious" warning | Was intermittent; after applying to Phantom's review the maintainer reports it no longer appears (allowlisted or lifted). Maintainer-reported only: Phantom's action and the root cause were not recorded, and other wallet versions are untested. Nothing was bypassed; see `docs/PHANTOM_REVIEW.md` |
 | Conversion value of tokens under $0.50 | Not requested automatically; available on demand ("Check conversion value", cached 5 min). Tokens neither CoinGecko feed prices stay unvalued |
 | Privy onboarding | Server side **tested**; an automated Privy test-account sign-in passed (authenticated Worker calls, embedded-wallet detection). **Not tested:** automated financial signing, embedded-wallet signing, ordinary email delivery |
 | Cloudflare Worker + Vercel production deployment | Deployed from `main`; see PROGRESS.md |
@@ -26,7 +26,7 @@ Reference-currency amounts are denominations only, recipients always receive USD
 * **Mobile checks (maintainer-reported):** Signing, payments, Earn, partial and full withdrawal, affordability, recipient warnings, portfolio analysis, currency switching and CSV download were tested by hand with an external wallet. Only on-chain transactions leave a checkable artifact.
 * **Automated cross-device signing coverage: none.** Cross-device use is verified manually only; there is no automated iOS/Android wallet matrix.
 * **Swap payments funded by non-SOL tokens** are verified on a fork only, not on mainnet.
-* **Phantom warning** unresolved; review submission to Phantom pending.
+* **Phantom warning** reported cleared after review (maintainer-reported, not independently verified); root cause unknown.
 * **Cloudflare CPU** above the 10 ms Free target on heavy routes; internal p50 5 ms / p99 8 ms goal not met.
 * **Monitor capacity:** about 190 user-checks a day (2 users x 96 ticks); alerts may lag when many users are active.
 * **Authenticated Plan/goals/alerts screenshots** are not included; no sign-in test credentials were available here, and none were staged.

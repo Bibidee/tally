@@ -1,6 +1,6 @@
 # Phantom "This dApp could be malicious" warning: investigation and review pack
 
-Status: **investigated, not resolved by us.** The warning is produced inside Phantom. TALLY does not, and will never, try to suppress, bypass or hide it, and no transaction check was loosened.
+Status: **reported cleared after review (maintainer-reported).** The project applied to Phantom's review; the maintainer reports the warning no longer appears and the app was allowlisted or the warning lifted. Phantom's exact action and the root cause were not recorded, so the hypotheses below remain unconfirmed. We never resolved it ourselves: the warning is produced inside Phantom. TALLY does not, and will never, try to suppress, bypass or hide it, and no transaction check was loosened.
 
 ## What Phantom says (official sources)
 * Phantom shows the warning when it **cannot accurately simulate a transaction** before it is sent, and also for domains on its blocklist. For transaction warnings Phantom's developer docs say there is usually no action required; **if the warning stays for more than a week, the dApp team submits Phantom's domain/transaction review form** with project details and a **Solscan link to a completed transaction**. The form must come from the dApp's team. ([Domain and transaction warnings](https://docs.phantom.com/developer-powertools/domain-and-transaction-warnings), [Blocklist](https://docs.phantom.com/developer-powertools/blocklist), [help article](https://help.phantom.com/hc/en-us/articles/43483612411411-Why-am-I-seeing-This-dApp-could-be-malicious-when-interacting-with-an-app))
@@ -26,7 +26,7 @@ Status: **investigated, not resolved by us.** The warning is produced inside Pha
 
 We deliberately did **not** change the blockhash commitment: `finalized` blockhashes are about 13 s older, which would cut the 60 s quote window, and nothing shows that is the cause.
 
-## Next steps
+## Next steps (historical; review since submitted)
 1. Next time the warning appears, capture: screenshot with the exact wording, the time (UTC), the wallet and extension version, and whether it was a payment, swap or Earn action.
 2. Submit Phantom's review form as the dApp team (link in the first source above), with the pack below.
 3. Optionally move to a custom domain you own.

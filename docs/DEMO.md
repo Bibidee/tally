@@ -12,4 +12,4 @@ One idea: **a wallet shows market value; TALLY shows what you can actually spend
 | 2:25 | **Actual settlement** | "One atomic transaction, validated against what I reviewed, signed in my own wallet." | Review screen; then the Solscan link for a real finalized payment (D, `evidence/mainnet-transactions.json`) |
 | 2:50 | **Close** | "Nothing custodial, nothing hidden: six finalized mainnet transactions, every claim tagged with its evidence level." | Evidence table in README |
 
-Rules: do not broadcast a live transaction on stage; show the finalized ones. Mention the unresolved Phantom warning if asked (`docs/PHANTOM_REVIEW.md`). Authenticated Plan screens need a signed-in session; use your own account for the live run.
+Rules: do not broadcast a live transaction on stage; show the finalized ones. If asked about the earlier Phantom warning: it was reported cleared after Phantom's review (maintainer-reported); see `docs/PHANTOM_REVIEW.md`. Authenticated Plan screens need a signed-in session; use your own account for the live run.

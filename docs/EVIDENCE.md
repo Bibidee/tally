@@ -54,4 +54,4 @@ The maintainer reports having completed, by hand on a phone with an external wal
 
 * Reconciliation treats a signature as a receipt only after trusted RPC shows matching balance deltas; that logic is exercised at levels A, C and D.
 * A quote or a conversion estimate is an estimate at the moment it was fetched. It is not guaranteed proceeds, and a token whose value could not be determined is unknown, not a loss.
-* The unresolved Phantom "this dApp could be malicious" warning is documented in [PHANTOM_REVIEW.md](PHANTOM_REVIEW.md); no evidence here resolves it.
+* The Phantom "this dApp could be malicious" warning is documented in [PHANTOM_REVIEW.md](PHANTOM_REVIEW.md). The maintainer reports it stopped appearing after Phantom's review; no artifact in this repository records or verifies that.

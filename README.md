@@ -155,7 +155,7 @@ Each kind of verification is reported separately and never as another.
 | Surfpool fork (`npm run test:fork`) | **7 passing**, local fork of mainnet state, **not mainnet** | C |
 | Privy test-account sign-in (automated) | Passed: authenticated Worker calls and embedded wallet detection. No automated financial signing; ordinary email delivery untested | B |
 | Finalized mainnet settlement | **Six** transactions, independently re-read from RPC | D |
-| Manual desktop and mobile testing | Maintainer-reported: external-wallet interaction, payment-request QR scanning across devices, desktop usability. Specific browsers, OS versions and devices not recorded | M |
+| Manual desktop and mobile testing | Maintainer-reported: external-wallet interaction (no Phantom warning observed after review), payment-request QR scanning across devices, desktop usability. Specific browsers, OS versions and devices not recorded | M |
 
 Details and exact scope: [docs/TESTING.md](docs/TESTING.md), [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
@@ -188,7 +188,7 @@ Server-side keys (Worker secrets or `apps/api/.dev.vars`): `COINGECKO_API_KEY`, 
 
 ## Honest limitations
 
-- **Phantom warning unresolved.** Phantom intermittently shows "this dApp could be malicious" for TALLY. The cause is not established; nothing was bypassed. A review pack is prepared for submission to Phantom: [docs/PHANTOM_REVIEW.md](docs/PHANTOM_REVIEW.md).
+- **Phantom warning: reported cleared, root cause never established.** Phantom had intermittently shown "this dApp could be malicious" for TALLY. After the project applied to Phantom's review, the maintainer reports the warning no longer appears and the app has been allowlisted or the warning lifted. This is a maintainer report: the exact action Phantom took was not recorded, there is no automated check for it, and it may depend on the wallet and extension version. Nothing in TALLY was changed to hide or bypass the warning. Background: [docs/PHANTOM_REVIEW.md](docs/PHANTOM_REVIEW.md).
 - **Mainnet scope.** Settlement is verified for six transactions from one wallet. Swap payments funded by tokens other than SOL are verified only on a local fork (level C).
 - **Cross-device testing is manual, not automated.** The maintainer reports successful manual desktop and mobile testing, external-wallet signing and QR scanning across devices. There is no comprehensive automated cross-device suite: no automated financial signing, no embedded-wallet signing test, no recorded browser, OS or wallet-app matrix, and ordinary email delivery has not been tested.
 - **Cloudflare CPU.** Measured edge CPU for heavy routes (for example Earn deposit preparation, production p50 17.6 ms and p99 67 ms) exceeds the 10 ms Free-plan target, and the internal p50 5 ms / p99 8 ms goal was not met. No invocation was rejected in the observed windows, but that is not a guarantee. Withdrawal CPU is bounded, not isolated (one production minute peaked at 36.7 ms). See [docs/CPU.md](docs/CPU.md).
